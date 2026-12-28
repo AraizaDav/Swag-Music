@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import echo.music.iad1tya.constants.InnerTubeCookieKey
 import echo.music.iad1tya.constants.LastFMUseSendLikes
 import echo.music.iad1tya.constants.LastFullSyncKey
+import echo.music.iad1tya.constants.LocalLikesOnlyKey
 import echo.music.iad1tya.constants.SYNC_COOLDOWN
 import echo.music.iad1tya.db.MusicDatabase
 import echo.music.iad1tya.db.entities.ArtistEntity
@@ -405,6 +406,7 @@ constructor(
 
   private suspend fun executeLikeSong(s: SongEntity) =
     withContext(Dispatchers.IO) {
+      if (context.dataStore.get(LocalLikesOnlyKey, false)) return@withContext
       if (!isLoggedIn()) {
         Timber.w("Skipping likeSong - user not logged in")
         return@withContext
@@ -416,6 +418,10 @@ constructor(
 
   private suspend fun executeSyncLikedSongs(): Boolean =
     withContext(Dispatchers.IO) {
+      if (context.dataStore.get(LocalLikesOnlyKey, false)) {
+        updateState { copy(likedSongs = SyncStatus.Completed) }
+        return@withContext true
+      }
       if (!isLoggedIn()) {
         Timber.w("Skipping syncLikedSongs - user not logged in")
         return@withContext false
@@ -529,6 +535,7 @@ constructor(
 
   private suspend fun executeSyncLibrarySongs() =
     withContext(Dispatchers.IO) {
+      val preserveLocalLikes = context.dataStore.get(LocalLikesOnlyKey, false)
       if (!isLoggedIn()) {
         Timber.w("Skipping syncLibrarySongs - user not logged in")
         return@withContext
@@ -551,7 +558,7 @@ constructor(
                   .filterNot { it.id in remoteIds }
                   .forEach { song ->
                     try {
-                      database.update(song.song.toggleLibrary())
+                      database.update(song.song.toggleLibrary(preserveLike = preserveLocalLikes))
                       delay(DB_OPERATION_DELAY_MS)
                     } catch (e: Exception) {
                       Timber.e(e, "Failed to update song: ${song.id}")

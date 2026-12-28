@@ -840,6 +840,8 @@
     <string name="view_commit_history_desc">Explora los cambios recientes en la rama principal</string>
     <string name="wavy_desc">Estilo de barra con ondas suaves</string>
     <string name="yt_sync_desc">Sincroniza automáticamente con tu cuenta de YouTube Music</string>
+    <string name="local_likes_only">Me gusta locales</string>
+    <string name="local_likes_only_desc">Mantén los me gusta de canciones solo en este dispositivo. YouTube no los importará ni sincronizará. Al desactivarlo, se reanuda la sincronización.</string>
     <string name="discord_integration_desc">Gestiona la integración con Discord Rich Presence</string>
     <string name="lastfm_integration_desc">Gestiona la integración y scrobbling con Last.fm</string>
     <string name="listenbrainz_scrobbling_desc">Gestiona el scrobbling con ListenBrainz</string>

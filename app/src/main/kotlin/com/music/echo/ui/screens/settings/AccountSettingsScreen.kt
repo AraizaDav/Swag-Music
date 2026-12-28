@@ -76,6 +76,7 @@ fun AccountSettingsScreen(
   val isLoggedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
   val (useLoginForBrowse, onUseLoginForBrowseChange) = rememberPreference(UseLoginForBrowse, true)
   val (ytmSync, onYtmSyncChange) = rememberPreference(YtmSyncKey, true)
+  val (localLikesOnly, onLocalLikesOnlyChange) = rememberPreference(LocalLikesOnlyKey, false)
 
   val homeViewModel: HomeViewModel = hiltViewModel()
   val accountSettingsViewModel: AccountSettingsViewModel = hiltViewModel()
@@ -398,6 +399,31 @@ fun AccountSettingsScreen(
                   )
                 },
                 onClick = { onYtmSyncChange(!ytmSync) },
+              ),
+              Material3SettingsItem(
+                isHighlighted = (highlightKey == stringResource(R.string.local_likes_only)),
+                icon = painterResource(R.drawable.favorite_border),
+                title = { Text(stringResource(R.string.local_likes_only)) },
+                description = { Text(stringResource(R.string.local_likes_only_desc)) },
+                trailingContent = {
+                  EchoSwitch(
+                    checked = localLikesOnly,
+                    onCheckedChange = onLocalLikesOnlyChange,
+                    thumbContent = {
+                      Icon(
+                        painter =
+                          painterResource(
+                            id =
+                              if (localLikesOnly) R.drawable.check
+                              else R.drawable.close,
+                          ),
+                        contentDescription = null,
+                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                      )
+                    },
+                  )
+                },
+                onClick = { onLocalLikesOnlyChange(!localLikesOnly) },
               ),
             ),
         )

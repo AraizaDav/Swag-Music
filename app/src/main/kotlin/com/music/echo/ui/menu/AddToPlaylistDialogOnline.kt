@@ -41,6 +41,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import echo.music.iad1tya.LocalDatabase
+import echo.music.iad1tya.LocalSyncUtils
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AddToPlaylistSortDescendingKey
 import echo.music.iad1tya.constants.AddToPlaylistSortTypeKey
@@ -106,6 +107,7 @@ fun AddToPlaylistDialogOnline(
   viewModel: PlaylistsViewModel = hiltViewModel(),
 ) {
   val database = LocalDatabase.current
+  val syncUtils = LocalSyncUtils.current
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
   val viewStateMap = remember { mutableStateMapOf<String, ItemsPage?>() }
@@ -344,7 +346,9 @@ fun AddToPlaylistDialogOnline(
                               withContext(Dispatchers.IO) {
                                 try {
                                   database.insert(firstSongMedia)
-                                  database.query { update(firstSongEnt.toggleLike()) }
+                                  val likedSong = firstSongEnt.toggleLike()
+                                  database.query { update(likedSong) }
+                                  syncUtils.likeSong(likedSong)
                                 } catch (e: Exception) {
                                   Timber.tag("Exception inserting song in database:")
                                     .e(e.toString())

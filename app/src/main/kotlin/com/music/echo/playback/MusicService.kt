@@ -125,6 +125,7 @@ import echo.music.iad1tya.constants.IpVersionKey
 import echo.music.iad1tya.constants.LastFMSessionKey
 import echo.music.iad1tya.constants.LastFMUseNowPlaying
 import echo.music.iad1tya.constants.LastFMUseSendLikes
+import echo.music.iad1tya.constants.LocalLikesOnlyKey
 import echo.music.iad1tya.constants.MediaSessionConstants
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleLike
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleRepeatMode
@@ -3931,10 +3932,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       songToToggle?.let {
         val isInLibrary = it.song.inLibrary != null
         val token = if (isInLibrary) it.song.libraryRemoveToken else it.song.libraryAddToken
+        val preserveLocalLike = dataStore.get(LocalLikesOnlyKey, false)
 
         token?.let { feedbackToken -> YouTube.feedback(listOf(feedbackToken)) }
 
-        database.query { update(it.song.toggleLibrary()) }
+        database.query { update(it.song.toggleLibrary(preserveLike = preserveLocalLike)) }
         currentMediaMetadata.value = player.currentMetadata
       }
     }

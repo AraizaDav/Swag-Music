@@ -71,6 +71,7 @@ import echo.music.iad1tya.constants.ExportedSongIdsKey
 import echo.music.iad1tya.constants.ExportingSongIdsKey
 import echo.music.iad1tya.constants.ListItemHeight
 import echo.music.iad1tya.constants.ListThumbnailSize
+import echo.music.iad1tya.constants.LocalLikesOnlyKey
 import echo.music.iad1tya.db.entities.ArtistEntity
 import echo.music.iad1tya.db.entities.Event
 import echo.music.iad1tya.db.entities.PlaylistSong
@@ -124,6 +125,7 @@ fun SongMenu(
   val scope = rememberCoroutineScope()
 
   val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = false)
+  val (localLikesOnly) = rememberPreference(LocalLikesOnlyKey, false)
   val (exportDirectoryUri) = rememberPreference(key = ExportDirectoryUriKey, defaultValue = "")
   val (exportingSongIds) = rememberPreference(key = ExportingSongIdsKey, defaultValue = "")
   val (exportedSongIds) = rememberPreference(key = ExportedSongIdsKey, defaultValue = "")
@@ -609,7 +611,9 @@ fun SongMenu(
 
                   token?.let { coroutineScope.launch { YouTube.feedback(listOf(it)) } }
 
-                  database.query { update(song.song.toggleLibrary()) }
+                  database.query {
+                    update(song.song.toggleLibrary(preserveLike = localLikesOnly))
+                  }
                 },
               ),
             )

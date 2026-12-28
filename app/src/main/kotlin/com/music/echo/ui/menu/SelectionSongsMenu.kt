@@ -500,6 +500,7 @@ fun SelectionMediaMetadataMenu(
   val downloadUtil = LocalDownloadUtil.current
   val coroutineScope = rememberCoroutineScope()
   val playerConnection = LocalPlayerConnection.current ?: return
+  val syncUtils = LocalSyncUtils.current
   val listenTogetherManager = echo.music.iad1tya.LocalListenTogetherManager.current
   val isGuest = listenTogetherManager?.isGuestPlaybackRestricted == true
 
@@ -737,15 +738,12 @@ fun SelectionMediaMetadataMenu(
                   )
                 },
                 onClick = {
-                  database.query {
-                    if (allLiked) {
-                      songSelection.forEach { song -> update(song.toSongEntity().toggleLike()) }
-                    } else {
-                      songSelection
-                        .filter { !it.liked }
-                        .forEach { song -> update(song.toSongEntity().toggleLike()) }
-                    }
-                  }
+                  val songsToToggle =
+                    if (allLiked) songSelection
+                    else songSelection.filter { !it.liked }
+                  val updatedSongs = songsToToggle.map { it.toSongEntity().toggleLike() }
+                  database.query { updatedSongs.forEach(::update) }
+                  updatedSongs.forEach(syncUtils::likeSong)
                 },
               ),
             )

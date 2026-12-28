@@ -43,6 +43,7 @@ import echo.music.iad1tya.echomusic.updater.getBetaUpdatesSetting
 import echo.music.iad1tya.echomusic.updater.getDownloadedApkCount
 import echo.music.iad1tya.echomusic.updater.getUpdateAvailableState
 import echo.music.iad1tya.echomusic.updater.getUpdateNotificationsSetting
+import echo.music.iad1tya.echomusic.updater.SWAG_MUSIC_REPOSITORY
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -94,12 +95,12 @@ fun UpdateSettings(
       kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
           val connection =
-            (java.net.URL("https://api.github.com/repos/EchoMusicApp/Echo-Music/releases/latest")
+            (java.net.URL("https://api.github.com/repos/$SWAG_MUSIC_REPOSITORY/releases/latest")
                 .openConnection() as java.net.HttpURLConnection)
               .apply {
                 connectTimeout = 10_000
                 readTimeout = 10_000
-                setRequestProperty("User-Agent", "EchoMusic-App/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("User-Agent", "SwagMusic-App/${BuildConfig.VERSION_NAME}")
                 setRequestProperty("Accept", "application/vnd.github+json")
               }
           try {

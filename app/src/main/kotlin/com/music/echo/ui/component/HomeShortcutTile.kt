@@ -88,6 +88,13 @@ fun HomeShortcutTile(
           },
         ),
   ) {
+    val isSingleWordTitle = item.title.none(Char::isWhitespace)
+    val titleStyle =
+      if (isNothing || isCyberpunk) {
+        NothingTextStyles.trackTitle.copy(fontSize = 13.sp)
+      } else {
+        MaterialTheme.typography.labelLarge
+      }
     val isLikedSongs = item is PlaylistItem && item.id == "LM"
     val coverShape =
       when {
@@ -134,9 +141,7 @@ fun HomeShortcutTile(
     }
     Text(
       text = item.title,
-      style =
-        if (isNothing || isCyberpunk) NothingTextStyles.trackTitle.copy(fontSize = 13.sp)
-        else MaterialTheme.typography.labelLarge,
+      style = if (isSingleWordTitle) titleStyle.copy(fontSize = 12.sp) else titleStyle,
       fontWeight = FontWeight.Bold,
       color =
         when {
@@ -146,8 +151,9 @@ fun HomeShortcutTile(
           isActive -> MaterialTheme.colorScheme.onSecondaryContainer
           else -> MaterialTheme.colorScheme.onSurface
         },
-      maxLines = 2,
+      maxLines = if (isSingleWordTitle) 1 else 2,
       overflow = TextOverflow.Ellipsis,
+      softWrap = !isSingleWordTitle,
       modifier = Modifier.weight(1f),
     )
     Box(

@@ -91,6 +91,7 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.DownloadedSongSortDescendingKey
 import echo.music.iad1tya.constants.DownloadedSongSortTypeKey
 import echo.music.iad1tya.constants.HideExplicitKey
+import echo.music.iad1tya.constants.LocalLikesOnlyKey
 import echo.music.iad1tya.constants.SongSortDescendingKey
 import echo.music.iad1tya.constants.SongSortType
 import echo.music.iad1tya.constants.SongSortTypeKey
@@ -168,6 +169,7 @@ fun AutoPlaylistScreen(
   val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
 
   val (ytmSync) = rememberPreference(YtmSyncKey, true)
+  val (localLikesOnly) = rememberPreference(LocalLikesOnlyKey, false)
 
   val likeLength = remember(songs) { songs?.fastSumBy { it.song.duration } ?: 0 }
 
@@ -219,8 +221,8 @@ fun AutoPlaylistScreen(
 
   var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
 
-  LaunchedEffect(Unit) {
-    if (ytmSync) {
+  LaunchedEffect(ytmSync, localLikesOnly, playlistType) {
+    if (ytmSync && !(playlistType == PlaylistType.LIKE && localLikesOnly)) {
       withContext(Dispatchers.IO) {
         if (playlistType == PlaylistType.LIKE) {
           viewModel.syncLikedSongs()
@@ -306,7 +308,9 @@ fun AutoPlaylistScreen(
 
   val isRefreshing by viewModel.isRefreshing.collectAsState()
   val pullRefreshState = rememberPullToRefreshState()
-  val canRefresh = playlistType == PlaylistType.LIKE || playlistType == PlaylistType.UPLOADED
+  val canRefresh =
+    (playlistType == PlaylistType.LIKE && !localLikesOnly) ||
+      playlistType == PlaylistType.UPLOADED
 
   Box(
     modifier =

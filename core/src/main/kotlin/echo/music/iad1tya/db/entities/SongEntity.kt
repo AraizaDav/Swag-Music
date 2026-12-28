@@ -47,26 +47,25 @@ data class SongEntity(
 
   fun toggleLike() =
     copy(
-        liked = !liked,
-        likedDate = if (!liked) LocalDateTime.now() else null,
-        inLibrary = if (!liked) inLibrary ?: LocalDateTime.now() else inLibrary,
-      )
-      .also { CoroutineScope(Dispatchers.IO).launch { YouTube.likeVideo(id, !liked) } }
+      liked = !liked,
+      likedDate = if (!liked) LocalDateTime.now() else null,
+      inLibrary = if (!liked) inLibrary ?: LocalDateTime.now() else inLibrary,
+    )
 
-  fun toggleLibrary(syncToYouTube: Boolean = true) =
+  fun toggleLibrary(syncToYouTube: Boolean = true, preserveLike: Boolean = false) =
     copy(
-        liked = if (inLibrary == null) liked else false,
-        inLibrary = if (inLibrary == null) LocalDateTime.now() else null,
-        likedDate = if (inLibrary == null) likedDate else null,
-      )
-      .also {
-        if (syncToYouTube) {
-          CoroutineScope(Dispatchers.IO).launch {
-            val addToLibrary = inLibrary == null
-            YouTube.toggleSongLibrary(id, addToLibrary)
-          }
+      liked = if (preserveLike || inLibrary == null) liked else false,
+      inLibrary = if (inLibrary == null) LocalDateTime.now() else null,
+      likedDate = if (preserveLike || inLibrary == null) likedDate else null,
+    )
+    .also {
+      if (syncToYouTube) {
+        CoroutineScope(Dispatchers.IO).launch {
+          val addToLibrary = inLibrary == null
+          YouTube.toggleSongLibrary(id, addToLibrary)
         }
       }
+    }
 
   fun toggleUploaded() = copy(isUploaded = !isUploaded)
 

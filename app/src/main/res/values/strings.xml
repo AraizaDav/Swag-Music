@@ -880,6 +880,8 @@
     <string name="view_commit_history_desc">Manage Browse recent changes on main branch settings</string>
     <string name="wavy_desc">Manage Wavy settings</string>
     <string name="yt_sync_desc">Manage Auto sync with account settings</string>
+    <string name="local_likes_only">Local likes</string>
+    <string name="local_likes_only_desc">Keep song likes on this device only. YouTube will not import or sync them. Turning this off resumes sync.</string>
     <string name="discord_integration_desc">Manage Discord Integration settings</string>
     <string name="lastfm_integration_desc">Manage Last.fm Integration settings</string>
     <string name="listenbrainz_scrobbling_desc">Manage ListenBrainz scrobbling settings</string>

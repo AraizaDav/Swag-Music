@@ -54,6 +54,7 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.CONTENT_TYPE_HEADER
 import echo.music.iad1tya.constants.CONTENT_TYPE_SONG
 import echo.music.iad1tya.constants.HideExplicitKey
+import echo.music.iad1tya.constants.LocalLikesOnlyKey
 import echo.music.iad1tya.constants.SongFilter
 import echo.music.iad1tya.constants.SongFilterKey
 import echo.music.iad1tya.constants.SongSortDescendingKey
@@ -93,6 +94,7 @@ fun LibrarySongsScreen(
   val (sortDescending, onSortDescendingChange) = rememberPreference(SongSortDescendingKey, true)
 
   val (ytmSync) = rememberPreference(YtmSyncKey, true)
+  val (localLikesOnly) = rememberPreference(LocalLikesOnlyKey, false)
   val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
 
   val songs by viewModel.allSongs.collectAsState()
@@ -106,10 +108,10 @@ fun LibrarySongsScreen(
     selection.clear()
   }
 
-  LaunchedEffect(Unit) {
+  LaunchedEffect(ytmSync, filter, localLikesOnly) {
     if (ytmSync) {
       when (filter) {
-        SongFilter.LIKED -> viewModel.syncLikedSongs()
+        SongFilter.LIKED -> if (!localLikesOnly) viewModel.syncLikedSongs()
         SongFilter.LIBRARY -> viewModel.syncLibrarySongs()
         SongFilter.UPLOADED -> viewModel.syncUploadedSongs()
         else -> return@LaunchedEffect
