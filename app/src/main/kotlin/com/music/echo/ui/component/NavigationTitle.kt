@@ -43,6 +43,7 @@ fun NavigationTitle(
   thumbnail: (@Composable () -> Unit)? = null,
   onClick: (() -> Unit)? = null,
   onPlayAllClick: (() -> Unit)? = null,
+  onMoreClick: (() -> Unit)? = null,
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
@@ -164,6 +165,16 @@ fun NavigationTitle(
             modifier = Modifier.size(20.dp),
           )
         }
+      }
+    }
+
+    onMoreClick?.let { moreClick ->
+      androidx.compose.material3.IconButton(onClick = moreClick) {
+        Icon(
+          painter = painterResource(R.drawable.more_vert),
+          contentDescription = stringResource(R.string.more_options),
+          tint = if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
     }
 

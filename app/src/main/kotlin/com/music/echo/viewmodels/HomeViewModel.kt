@@ -117,6 +117,9 @@ constructor(
   val dailyDiscover = MutableStateFlow<List<DailyDiscoverItem>?>(null)
   val forgottenFavorites = MutableStateFlow<List<Song>?>(null)
   val keepListening = MutableStateFlow<List<LocalItem>?>(null)
+  val keepListeningSongs = MutableStateFlow<List<Song>>(emptyList())
+  val albumsForYou = MutableStateFlow<List<Album>>(emptyList())
+  val recentHomeItems = MutableStateFlow<List<LocalItem>>(emptyList())
   val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
   val accountPlaylists = MutableStateFlow<List<PlaylistItem>?>(null)
   val homePage = MutableStateFlow<HomePage?>(null)
@@ -569,7 +572,7 @@ constructor(
       database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).shuffled().take(20)
 
     val fromTimeStamp = System.currentTimeMillis() - 86400000L * 7 * 2
-    val keepListeningSongs =
+    val listeningSongs =
       database
         .mostPlayedSongs(fromTimeStamp, limit = 15, offset = 5)
         .first()
@@ -590,8 +593,35 @@ constructor(
         .filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null }
         .shuffled()
         .take(5)
+    keepListeningSongs.value = listeningSongs
+    albumsForYou.value = keepListeningAlbums
     keepListening.value =
-      (keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()
+      (listeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()
+
+    val quickAccessFromTimeStamp = System.currentTimeMillis() - 86400000L * 30
+    val quickAccessToTimeStamp = System.currentTimeMillis()
+    val quickAccessAlbums =
+      database
+        .mostPlayedAlbums(quickAccessFromTimeStamp, limit = 8, toTimeStamp = quickAccessToTimeStamp)
+        .first()
+        .filter { it.album.thumbnailUrl != null }
+    val quickAccessPlaylists =
+      database
+        .mostPlayedPlaylistsInRange(
+          quickAccessFromTimeStamp,
+          quickAccessToTimeStamp,
+          limit = 8,
+        )
+        .first()
+        .mapNotNull { row ->
+          database.playlist(row.playlistId).first()?.let { row.totalPlayTimeMs to it }
+        }
+    recentHomeItems.value =
+      (quickAccessAlbums.map { (it.timeListened ?: 0L) to it } + quickAccessPlaylists)
+        .sortedByDescending { it.first }
+        .map { it.second }
+        .distinctBy { it.id }
+        .take(8)
 
     allLocalItems.value =
       (quickPicks.value.orEmpty() +

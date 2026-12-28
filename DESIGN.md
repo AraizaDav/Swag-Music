@@ -54,6 +54,13 @@ Modifier.liquidGlass(
 
 ## 3. Components in Detail
 
+### Home
+* Start with the filter chips and an eight tile, two-column quick access grid. Put the active album or playlist first when it can be identified, then liked songs and recently played library items.
+* Render YouTube Music Quick picks as compact song columns inside one rounded container, with cover, title, artist, duration, explicit badge and an overflow menu on each row.
+* Use horizontal carousels for Keep listening and Albums for you. Reuse the existing song and album cards so active playback, artwork, menus and play controls stay consistent with the rest of the app.
+* Artist similarity shelves use the artist avatar and Similar to label in the section header. Forgotten favorites keeps its play all action and adds a section overflow action.
+* Keep the existing local listening history and YouTube Home data as the source for these recommendations; do not add a separate network fetch for the redesigned shelves.
+
 Do NOT strictly force Material 3 components if they break the app's custom aesthetic. Match the existing components found in the app.
 
 ### Buttons & Controls

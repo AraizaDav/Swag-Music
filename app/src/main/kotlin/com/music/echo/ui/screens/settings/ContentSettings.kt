@@ -1210,10 +1210,10 @@ fun ContentSettings(
             onClick = { showQuickPicksDialog = true },
           ),
           Material3SettingsItem(
-            isHighlighted = (highlightKey == stringResource(R.string.home_featured_carousel)),
+            isHighlighted = (highlightKey == stringResource(R.string.home_albums_for_you)),
             icon = painterResource(R.drawable.album),
-            title = { Text(stringResource(R.string.home_featured_carousel)) },
-            description = { Text(stringResource(R.string.home_featured_carousel_desc)) },
+            title = { Text(stringResource(R.string.home_albums_for_you)) },
+            description = { Text(stringResource(R.string.home_albums_for_you_desc)) },
             trailingContent = {
               EchoSwitch(
                 checked = showHomeHeroCarousel,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -26,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.music.innertube.models.YTItem
+import com.music.innertube.models.PlaylistItem
 import echo.music.iad1tya.R
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
@@ -85,27 +88,50 @@ fun HomeShortcutTile(
           },
         ),
   ) {
-    AsyncImage(
-      model = item.thumbnail?.resize(226, 226),
-      contentDescription = null,
-      contentScale = ContentScale.Crop,
+    val isLikedSongs = item is PlaylistItem && item.id == "LM"
+    val coverShape =
+      when {
+        isCyberpunk -> androidx.compose.foundation.shape.CutCornerShape(topStart = 10.dp)
+        isNothing -> RoundedCornerShape(14.dp)
+        else -> RoundedCornerShape(8.dp)
+      }
+    Box(
+      contentAlignment = Alignment.Center,
       modifier =
-        Modifier.size(56.dp)
-          .clip(
-            when {
-              isCyberpunk -> androidx.compose.foundation.shape.CutCornerShape(topStart = 10.dp)
-              isNothing -> RoundedCornerShape(14.dp)
-              else -> RoundedCornerShape(8.dp)
-            }
-          )
-          .background(
-            when {
-              isCyberpunk -> cyber.surface2
-              isNothing -> tokens.surface2
-              else -> MaterialTheme.colorScheme.surfaceVariant
-            }
-          ),
-    )
+        Modifier.size(56.dp).clip(coverShape).background(
+          if (isLikedSongs) {
+            Brush.linearGradient(listOf(Color(0xFF7D42FF), Color(0xFF5BA6EB)))
+          } else {
+            Brush.linearGradient(
+              listOf(
+                when {
+                  isCyberpunk -> cyber.surface2
+                  isNothing -> tokens.surface2
+                  else -> MaterialTheme.colorScheme.surfaceVariant
+                },
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+              ),
+            )
+          },
+        ),
+    ) {
+      val thumbnail = item.thumbnail
+      if (!isLikedSongs && item.thumbnail != null) {
+        AsyncImage(
+          model = thumbnail?.resize(226, 226),
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxHeight().fillMaxWidth(),
+        )
+      } else if (isLikedSongs) {
+        Icon(
+          painter = painterResource(R.drawable.ic_heart),
+          contentDescription = null,
+          tint = Color.White,
+          modifier = Modifier.size(25.dp),
+        )
+      }
+    }
     Text(
       text = item.title,
       style =
