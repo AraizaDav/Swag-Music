@@ -8,6 +8,10 @@ import androidx.media3.common.MediaMetadata.MEDIA_TYPE_MUSIC
 import com.music.innertube.models.SongItem
 import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.models.MediaMetadata
+import echo.music.iad1tya.models.QUEUE_SOURCE_EXTRA
+import echo.music.iad1tya.models.QUEUE_SOURCE_PLAY_NEXT
+import echo.music.iad1tya.models.QUEUE_SOURCE_QUEUE
+import echo.music.iad1tya.models.QueueItemSource
 import echo.music.iad1tya.models.toMediaMetadata
 import echo.music.iad1tya.ui.utils.resize
 import java.util.Locale
@@ -31,9 +35,30 @@ val MediaItem.metadata: MediaMetadata?
               ),
             duration = 0,
             thumbnailUrl = meta.artworkUri?.toString() ?: meta.extras?.getString("artwork_uri"),
+            source =
+              when (meta.extras?.getString(QUEUE_SOURCE_EXTRA)) {
+                QUEUE_SOURCE_QUEUE -> QueueItemSource.QUEUE
+                QUEUE_SOURCE_PLAY_NEXT -> QueueItemSource.PLAY_NEXT
+                else -> QueueItemSource.USER
+              },
           )
         } else null
       }
+
+fun MediaItem.withQueueSource(source: QueueItemSource): MediaItem {
+  val extras =
+    Bundle(mediaMetadata.extras ?: Bundle()).apply {
+      val queueSource = source.queueSource
+      if (queueSource == null) {
+        remove(QUEUE_SOURCE_EXTRA)
+      } else {
+        putString(QUEUE_SOURCE_EXTRA, queueSource)
+      }
+    }
+  val builder = buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
+  metadata?.copy(source = source)?.let { builder.setTag(it) }
+  return builder.build()
+}
 
 private fun playbackSeedUri(mediaId: String): String {
   val scheme = mediaId.toUri().scheme?.lowercase(Locale.US)
@@ -116,7 +141,12 @@ fun MediaMetadata.toMediaItem() =
         .setMediaType(MEDIA_TYPE_MUSIC)
         .setIsBrowsable(false)
         .setIsPlayable(true)
-        .setExtras(Bundle().apply { thumbnailUrl?.let { putString("artwork_uri", it) } })
+        .setExtras(
+          Bundle().apply {
+            thumbnailUrl?.let { putString("artwork_uri", it) }
+            source.queueSource?.let { putString(QUEUE_SOURCE_EXTRA, it) }
+          },
+        )
         .build(),
     )
     .build()

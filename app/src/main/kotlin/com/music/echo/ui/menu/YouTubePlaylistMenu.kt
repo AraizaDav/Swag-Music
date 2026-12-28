@@ -175,6 +175,7 @@ fun YouTubePlaylistMenu(
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
+    initialSongIds = songs.map { it.id },
     onGetSong = { targetPlaylist ->
       val allSongs =
         songs

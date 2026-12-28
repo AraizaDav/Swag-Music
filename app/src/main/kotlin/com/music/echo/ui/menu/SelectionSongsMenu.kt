@@ -121,6 +121,7 @@ fun SelectionSongMenu(
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
+    initialSongIds = songSelection.map { it.id },
     onGetSong = { playlist ->
       coroutineScope.launch(Dispatchers.IO) {
         songSelection.forEach { song ->
@@ -513,6 +514,7 @@ fun SelectionMediaMetadataMenu(
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
+    initialSongIds = songSelection.map { it.id },
     onGetSong = {
       songSelection.map {
         runBlocking { withContext(Dispatchers.IO) { database.insert(it) } }

@@ -5,8 +5,14 @@ import com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfi
 import java.io.Serializable
 import java.time.LocalDateTime
 
-enum class QueueItemSource {
-  USER,
+const val QUEUE_SOURCE_EXTRA = "echo.music.queue_source"
+const val QUEUE_SOURCE_QUEUE = "queue"
+const val QUEUE_SOURCE_PLAY_NEXT = "play_next"
+
+enum class QueueItemSource(val queueSource: String?) {
+  USER(null),
+  QUEUE(QUEUE_SOURCE_QUEUE),
+  PLAY_NEXT(QUEUE_SOURCE_PLAY_NEXT),
 }
 
 @Immutable

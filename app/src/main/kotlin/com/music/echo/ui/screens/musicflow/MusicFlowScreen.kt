@@ -372,6 +372,7 @@ fun MusicFlowScreen(
   playlistTarget?.let { song ->
     AddToPlaylistDialog(
       isVisible = true,
+      initialSongIds = listOf(song.id),
       onGetSong = { playlist ->
         database.withTransaction { insert(song.toMediaMetadata()) }
         scope.launch(Dispatchers.IO) {

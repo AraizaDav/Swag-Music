@@ -135,6 +135,7 @@ fun YouTubeAlbumMenu(
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
+    initialSongIds = album?.songs?.map { it.id }.orEmpty(),
     onGetSong = { playlist ->
       coroutineScope.launch(Dispatchers.IO) {
         playlist.playlist.browseId?.let { playlistId ->

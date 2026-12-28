@@ -48,6 +48,7 @@ import echo.music.iad1tya.constants.AddToPlaylistSortTypeKey
 import echo.music.iad1tya.constants.InnerTubeCookieKey
 import echo.music.iad1tya.constants.ListThumbnailSize
 import echo.music.iad1tya.constants.PlaylistSortType
+import echo.music.iad1tya.db.MusicDatabase
 import echo.music.iad1tya.db.entities.Playlist
 import echo.music.iad1tya.ui.component.CreatePlaylistDialog
 import echo.music.iad1tya.ui.component.DefaultDialog
@@ -63,11 +64,40 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private suspend fun removeSongsFromPlaylist(
+  database: MusicDatabase,
+  playlist: Playlist,
+  songIds: List<String>,
+) {
+  val maps =
+    songIds
+      .distinct()
+      .flatMap(database::playlistSongMaps)
+      .filter { it.playlistId == playlist.id }
+      .sortedByDescending { it.position }
+  if (maps.isEmpty()) return
+
+  database.transaction {
+    maps.forEach { map ->
+      move(map.playlistId, map.position, Int.MAX_VALUE)
+      delete(map.copy(position = Int.MAX_VALUE))
+    }
+  }
+  playlist.playlist.browseId?.let { browseId ->
+    maps.forEach { map ->
+      map.setVideoId?.let { setVideoId ->
+        YouTube.removeFromPlaylist(browseId, map.songId, setVideoId)
+      }
+    }
+  }
+}
+
 @Composable
 fun AddToPlaylistDialog(
   isVisible: Boolean,
   allowSyncing: Boolean = true,
   initialTextFieldValue: String? = null,
+  initialSongIds: List<String>,
   onGetSong: suspend (Playlist) -> List<String>,
   onDismiss: () -> Unit,
   viewModel: PlaylistsViewModel = hiltViewModel(),
@@ -86,16 +116,43 @@ fun AddToPlaylistDialog(
 
   var showDuplicateDialog by remember { mutableStateOf(false) }
   var selectedPlaylistIds by remember { mutableStateOf(emptySet<String>()) }
+  var initiallySelectedPlaylistIds by remember { mutableStateOf(emptySet<String>()) }
+  var membershipLoadedForSongIds by remember { mutableStateOf<Set<String>?>(null) }
   var pendingActions by remember {
     mutableStateOf<List<Triple<Playlist, List<String>, List<String>>>>(emptyList())
   }
+  var pendingPlaylistRemovals by remember { mutableStateOf<List<Playlist>>(emptyList()) }
   var searchQuery by rememberSaveable { mutableStateOf("") }
+  val trackedSongIds = remember(initialSongIds) { initialSongIds.distinct() }
 
   LaunchedEffect(isVisible) {
     if (!isVisible) {
       selectedPlaylistIds = emptySet()
+      initiallySelectedPlaylistIds = emptySet()
+      membershipLoadedForSongIds = null
       pendingActions = emptyList()
+      pendingPlaylistRemovals = emptyList()
     }
+  }
+
+  LaunchedEffect(isVisible, playlists, trackedSongIds) {
+    if (!isVisible) return@LaunchedEffect
+    val songIds = trackedSongIds.toSet()
+    if (membershipLoadedForSongIds == songIds) return@LaunchedEffect
+    if (songIds.isNotEmpty() && playlists.isEmpty()) return@LaunchedEffect
+
+    val existingPlaylistIds =
+      withContext(Dispatchers.IO) {
+        playlists
+          .filter { playlist ->
+            songIds.isNotEmpty() &&
+              database.playlistDuplicates(playlist.id, songIds.toList()).containsAll(songIds)
+          }
+          .mapTo(mutableSetOf()) { it.id }
+      }
+    initiallySelectedPlaylistIds = existingPlaylistIds
+    selectedPlaylistIds = existingPlaylistIds
+    membershipLoadedForSongIds = songIds
   }
 
   val filteredPlaylists =
@@ -111,6 +168,7 @@ fun AddToPlaylistDialog(
     remember(pendingActions) {
       pendingActions.flatMap { it.third }.distinct().size
     }
+  val selectionReady = membershipLoadedForSongIds == trackedSongIds.toSet()
 
   fun togglePlaylistSelection(playlistId: String) {
     selectedPlaylistIds =
@@ -122,11 +180,24 @@ fun AddToPlaylistDialog(
   }
 
   fun showAddedToast(targets: List<Playlist>) {
+    if (targets.isEmpty()) return
     val label =
       if (targets.size == 1) targets.first().playlist.name else "${targets.size} playlists"
     Toast.makeText(
         context,
         context.getString(R.string.added_to_playlist, label),
+        Toast.LENGTH_SHORT,
+      )
+      .show()
+  }
+
+  fun showRemovedToast(targets: List<Playlist>) {
+    if (targets.isEmpty()) return
+    val label =
+      if (targets.size == 1) targets.first().playlist.name else "${targets.size} playlists"
+    Toast.makeText(
+        context,
+        context.getString(R.string.removed_song_from_playlist, label),
         Toast.LENGTH_SHORT,
       )
       .show()
@@ -147,46 +218,54 @@ fun AddToPlaylistDialog(
           }
           Spacer(Modifier.width(8.dp))
           Button(
-            enabled = selectedPlaylistIds.isNotEmpty(),
+            enabled = selectionReady && selectedPlaylistIds != initiallySelectedPlaylistIds,
             onClick = {
-              val targets = playlists.filter { it.id in selectedPlaylistIds }
-              if (targets.isEmpty()) return@Button
+              val targets =
+                playlists.filter {
+                  it.id in selectedPlaylistIds && it.id !in initiallySelectedPlaylistIds
+                }
+              val removals =
+                playlists.filter {
+                  it.id in initiallySelectedPlaylistIds && it.id !in selectedPlaylistIds
+                }
+              if (targets.isEmpty() && removals.isEmpty()) return@Button
               coroutineScope.launch {
                 val resolved =
                   withContext(Dispatchers.IO) {
                     var cachedIds: List<String>? = null
                     targets.map { playlist ->
-                      val ids = cachedIds ?: onGetSong(playlist).also { cachedIds = it }
-                      val dupes = database.playlistDuplicates(playlist.id, ids)
+                      val ids =
+                        cachedIds ?: onGetSong(playlist).distinct().also { cachedIds = it }
+                      val dupes =
+                        if (ids.isEmpty()) emptyList()
+                        else database.playlistDuplicates(playlist.id, ids)
                       Triple(playlist, ids, dupes)
                     }
                   }
                 val hasDuplicates = resolved.any { it.third.isNotEmpty() }
                 if (hasDuplicates) {
                   pendingActions = resolved
+                  pendingPlaylistRemovals = removals
                   showDuplicateDialog = true
                 } else {
                   onDismiss()
                   withContext(Dispatchers.IO) {
+                    removals.forEach { removeSongsFromPlaylist(database, it, trackedSongIds) }
                     resolved.forEach { (playlist, ids, _) ->
+                      if (ids.isEmpty()) return@forEach
                       database.addSongToPlaylist(playlist, ids)
                       playlist.playlist.browseId?.let { plist ->
                         ids.forEach { YouTube.addToPlaylist(plist, it) }
                       }
                     }
                   }
-                  showAddedToast(targets)
+                  showAddedToast(resolved.filter { it.second.isNotEmpty() }.map { it.first })
+                  showRemovedToast(removals)
                 }
               }
             },
           ) {
-            Text(
-              if (selectedPlaylistIds.isEmpty()) {
-                stringResource(R.string.done)
-              } else {
-                "${stringResource(R.string.done)} (${selectedPlaylistIds.size})"
-              },
-            )
+            Text("${stringResource(R.string.done)} (${selectedPlaylistIds.size})")
           }
         }
       },
@@ -298,10 +377,14 @@ fun AddToPlaylistDialog(
           trailingContent = {
             Checkbox(
               checked = isSelected,
+              enabled = selectionReady,
               onCheckedChange = { togglePlaylistSelection(playlist.id) },
             )
           },
-          modifier = Modifier.clickable { togglePlaylistSelection(playlist.id) },
+          modifier =
+            Modifier.clickable(enabled = selectionReady) {
+              togglePlaylistSelection(playlist.id)
+            },
         )
       }
     }
@@ -324,42 +407,17 @@ fun AddToPlaylistDialog(
             showDuplicateDialog = false
             onDismiss()
             val actions = pendingActions
+            val removals = pendingPlaylistRemovals
             coroutineScope.launch(Dispatchers.IO) {
               val affected = mutableListOf<Playlist>()
               actions.forEach { (playlist, _, dupes) ->
                 if (dupes.isEmpty()) return@forEach
                 affected.add(playlist)
-                val toRemoveSongIds = dupes.toSet()
-                val maps =
-                  database.playlistSongMaps(playlist.id, 0).filter {
-                    it.songId in toRemoveSongIds
-                  }
-                database.transaction {
-                  maps.forEach { map ->
-                    move(map.playlistId, map.position, Int.MAX_VALUE)
-                    delete(map.copy(position = Int.MAX_VALUE))
-                  }
-                }
-                playlist.playlist.browseId?.let { browseId ->
-                  maps.forEach { map ->
-                    map.setVideoId?.let { setVideoId ->
-                      YouTube.removeFromPlaylist(browseId, map.songId, setVideoId)
-                    }
-                  }
-                }
+                removeSongsFromPlaylist(database, playlist, dupes)
               }
+              removals.forEach { removeSongsFromPlaylist(database, it, trackedSongIds) }
               withContext(Dispatchers.Main) {
-                if (affected.isNotEmpty()) {
-                  val label =
-                    if (affected.size == 1) affected.first().playlist.name
-                    else "${affected.size} playlists"
-                  Toast.makeText(
-                      context,
-                      context.getString(R.string.removed_song_from_playlist, label),
-                      Toast.LENGTH_SHORT,
-                    )
-                    .show()
-                }
+                showRemovedToast((affected + removals).distinctBy { it.id })
               }
             }
           },
@@ -375,18 +433,23 @@ fun AddToPlaylistDialog(
             showDuplicateDialog = false
             onDismiss()
             val actions = pendingActions
+            val removals = pendingPlaylistRemovals
             coroutineScope.launch(Dispatchers.IO) {
+              val added = mutableListOf<Playlist>()
               actions.forEach { (playlist, ids, dupes) ->
                 val nonDuplicates = ids.filter { !dupes.contains(it) }
                 if (nonDuplicates.isNotEmpty()) {
+                  added.add(playlist)
                   database.transaction { addSongToPlaylist(playlist, nonDuplicates) }
                   playlist.playlist.browseId?.let { plist ->
                     nonDuplicates.forEach { YouTube.addToPlaylist(plist, it) }
                   }
                 }
               }
+              removals.forEach { removeSongsFromPlaylist(database, it, trackedSongIds) }
               withContext(Dispatchers.Main) {
-                if (actions.isNotEmpty()) showAddedToast(actions.map { it.first })
+                showAddedToast(added)
+                showRemovedToast(removals)
               }
             }
           },
@@ -399,15 +462,22 @@ fun AddToPlaylistDialog(
             showDuplicateDialog = false
             onDismiss()
             val actions = pendingActions
+            val removals = pendingPlaylistRemovals
             coroutineScope.launch(Dispatchers.IO) {
+              val added = mutableListOf<Playlist>()
               actions.forEach { (playlist, ids, _) ->
-                database.transaction { addSongToPlaylist(playlist, ids) }
-                playlist.playlist.browseId?.let { plist ->
-                  ids.forEach { YouTube.addToPlaylist(plist, it) }
+                if (ids.isNotEmpty()) {
+                  added.add(playlist)
+                  database.transaction { addSongToPlaylist(playlist, ids) }
+                  playlist.playlist.browseId?.let { plist ->
+                    ids.forEach { YouTube.addToPlaylist(plist, it) }
+                  }
                 }
               }
+              removals.forEach { removeSongsFromPlaylist(database, it, trackedSongIds) }
               withContext(Dispatchers.Main) {
-                if (actions.isNotEmpty()) showAddedToast(actions.map { it.first })
+                showAddedToast(added)
+                showRemovedToast(removals)
               }
             }
           },

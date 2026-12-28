@@ -174,10 +174,12 @@ import echo.music.iad1tya.extensions.metadata
 import echo.music.iad1tya.extensions.setOffloadEnabled
 import echo.music.iad1tya.extensions.toEnum
 import echo.music.iad1tya.extensions.toMediaItem
+import echo.music.iad1tya.extensions.withQueueSource
 import echo.music.iad1tya.generate.SongPlayStatsRepository
 import echo.music.iad1tya.lyrics.LyricsHelper
 import echo.music.iad1tya.models.PersistPlayerState
 import echo.music.iad1tya.models.PersistQueue
+import echo.music.iad1tya.models.QueueItemSource
 import echo.music.iad1tya.models.toMediaMetadata
 import echo.music.iad1tya.musicflow.MusicFlowQueue
 import echo.music.iad1tya.playback.audio.BeatAnalyzer
@@ -3722,7 +3724,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       "CastFlow.playNext: items=${items.size}, isCasting=$isCasting, playerItemCount=${player.mediaItemCount}",
     )
 
-    val markedItems = items.map { it.withQueueSource(QUEUE_SOURCE_PLAY_NEXT) }
+    val markedItems = items.map { it.withQueueSource(QueueItemSource.PLAY_NEXT) }
 
     if ((player.mediaItemCount == 0 || player.playbackState == STATE_IDLE) && !isCasting) {
       Timber.d("CastFlow.playNext: empty queue, setting items directly")
@@ -3732,6 +3734,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         player.play()
       }
       player.play()
+      if (dataStore.get(PersistentQueueKey, true)) {
+        saveQueueToDisk()
+      }
       return
     }
 
@@ -3768,6 +3773,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (shuffleEnabled) {
       insertIntoShuffleOrder(insertIndex, markedItems.size, afterManualQueue = false)
     }
+    if (dataStore.get(PersistentQueueKey, true)) {
+      saveQueueToDisk()
+    }
   }
 
   fun addToQueue(items: List<MediaItem>) {
@@ -3777,13 +3785,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       "CastFlow.addToQueue: items=${items.size}, isCasting=$isCasting, playerItemCount=${player.mediaItemCount}",
     )
 
-    val markedItems = items.map { it.withQueueSource(QUEUE_SOURCE_QUEUE) }
+    val markedItems = items.map { it.withQueueSource(QueueItemSource.QUEUE) }
 
     if ((player.mediaItemCount == 0 || player.playbackState == STATE_IDLE) && !isCasting) {
       Timber.d("CastFlow.addToQueue: empty queue, setting items directly")
       player.setMediaItems(markedItems)
       player.prepare()
       player.play()
+      if (dataStore.get(PersistentQueueKey, true)) {
+        saveQueueToDisk()
+      }
       return
     }
 
@@ -3819,6 +3830,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     if (shuffleEnabled) {
       insertIntoShuffleOrder(insertIndex, markedItems.size, afterManualQueue = true)
+    }
+    if (dataStore.get(PersistentQueueKey, true)) {
+      saveQueueToDisk()
     }
   }
 
@@ -3909,14 +3923,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       insertionIndex++
     }
     return insertionIndex
-  }
-
-  private fun MediaItem.withQueueSource(source: String): MediaItem {
-    val extras =
-      Bundle(mediaMetadata.extras ?: Bundle()).apply { putString(QUEUE_SOURCE_EXTRA, source) }
-    return buildUpon()
-      .setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
-      .build()
   }
 
   fun toggleLibrary() {
@@ -9168,9 +9174,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   companion object {
-    const val QUEUE_SOURCE_EXTRA = "echo.music.queue_source"
-    const val QUEUE_SOURCE_QUEUE = "queue"
-    const val QUEUE_SOURCE_PLAY_NEXT = "play_next"
+    const val QUEUE_SOURCE_EXTRA = echo.music.iad1tya.models.QUEUE_SOURCE_EXTRA
+    const val QUEUE_SOURCE_QUEUE = echo.music.iad1tya.models.QUEUE_SOURCE_QUEUE
+    const val QUEUE_SOURCE_PLAY_NEXT = echo.music.iad1tya.models.QUEUE_SOURCE_PLAY_NEXT
     /** Android Auto controllers (systemui is left out: on phones it is always connected). */
     private val AUTOMOTIVE_PACKAGES =
       setOf("com.google.android.projection.gearhead", "com.google.android.gms.car")

@@ -218,6 +218,7 @@ fun OldPlayerMenu(
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
+    initialSongIds = listOf(mediaMetadata.id),
     onGetSong = {
       database.transaction { insert(mediaMetadata) }
       listOf(mediaMetadata.id)

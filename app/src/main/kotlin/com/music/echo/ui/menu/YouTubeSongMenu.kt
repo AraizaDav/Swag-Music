@@ -211,6 +211,7 @@ fun YouTubeSongMenu(
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
+    initialSongIds = listOf(song.id),
     onGetSong = { playlist ->
       database.withTransaction { insert(song.toMediaMetadata()) }
       coroutineScope.launch(Dispatchers.IO) {

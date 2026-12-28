@@ -165,6 +165,7 @@ fun AlbumMenu(
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
+    initialSongIds = songs.map { it.id },
     onGetSong = { playlist ->
       coroutineScope.launch(Dispatchers.IO) {
         playlist.playlist.browseId?.let { playlistId ->

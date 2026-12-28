@@ -109,6 +109,7 @@ fun QueueMenu(
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
+    initialSongIds = listOf(mediaMetadata.id),
     onGetSong = { playlist ->
       database.transaction { insert(mediaMetadata) }
       coroutineScope.launch(Dispatchers.IO) {
