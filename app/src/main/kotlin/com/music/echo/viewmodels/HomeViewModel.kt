@@ -36,6 +36,7 @@ import echo.music.iad1tya.constants.ShowHomeCommunityKey
 import echo.music.iad1tya.constants.ShowHomeHeroCarouselKey
 import echo.music.iad1tya.constants.SongSortType
 import echo.music.iad1tya.db.MusicDatabase
+import echo.music.iad1tya.db.RecentHomeItemRef
 import echo.music.iad1tya.db.entities.Album
 import echo.music.iad1tya.db.entities.LocalItem
 import echo.music.iad1tya.db.entities.Song
@@ -51,6 +52,7 @@ import echo.music.iad1tya.utils.get
 import echo.music.iad1tya.utils.reportException
 import echo.music.iad1tya.utils.selectHeroCarouselSongs
 import echo.music.iad1tya.utils.toCarouselSong
+import java.security.MessageDigest
 import javax.inject.Inject
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +89,10 @@ data class DailyDiscoverItem(
 
 data class CommunityPlaylistItem(val playlist: PlaylistItem, val songs: List<SongItem>)
 
+private const val RECENT_HOME_ALBUM = "album"
+private const val RECENT_HOME_PLAYLIST = "playlist"
+private const val RECENT_HOME_ITEM_LIMIT = 8
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel
@@ -97,6 +103,7 @@ constructor(
   val syncUtils: SyncUtils,
   val loadSpotifyRecommendationsUseCase: LoadSpotifyRecommendationsUseCase,
 ) : ViewModel() {
+  private val homeSnapshotStore = HomeSnapshotStore(context)
   val isRefreshing = MutableStateFlow(false)
   val isLoading = MutableStateFlow(false)
   val isRandomizing = MutableStateFlow(false)
@@ -420,7 +427,7 @@ constructor(
     dailyDiscover.value = items.toList().distinctBy { it.recommendation.id }.shuffled()
   }
 
-  private suspend fun getQuickPicks() {
+  private suspend fun getQuickPicks(refreshRecommendations: Boolean) {
     val preferences = context.dataStore.data.first()
     val hideVideoSongs = preferences[HideVideoSongsKey] ?: false
     val hidden = database.hiddenFromQuickPicksSongIds().first().toSet()
@@ -440,7 +447,7 @@ constructor(
         val recentSong = database.events().first().firstOrNull()?.song
         val ytSimilarSongs = mutableListOf<Song>()
 
-        if (recentSong != null) {
+        if (refreshRecommendations && recentSong != null) {
           val endpoint =
             YouTube.next(WatchEndpoint(videoId = recentSong.id)).getOrNull()?.relatedEndpoint
           if (endpoint != null) {
@@ -456,26 +463,35 @@ constructor(
           }
         }
 
-        val combined = (relatedSongs + forgotten + ytSimilarSongs).eligible().shuffled().take(20)
+        val combined =
+          (relatedSongs + forgotten + ytSimilarSongs).eligible().distinctBy { it.id }
 
         quickPicksSource.value =
-          combined
-            .ifEmpty { relatedSongs.shuffled().take(20) }
+          (if (refreshRecommendations) combined.shuffled() else combined)
+            .take(20)
             .ifEmpty {
-              database.songs(SongSortType.CREATE_DATE, true).first().eligible().shuffled().take(20)
+              (if (refreshRecommendations) relatedSongs.shuffled() else relatedSongs).take(20)
+            }
+            .ifEmpty {
+              val songs = database.songs(SongSortType.CREATE_DATE, true).first().eligible()
+              (if (refreshRecommendations) songs.shuffled() else songs).take(20)
             }
       }
       QuickPicks.LAST_LISTEN -> {
         val song = database.events().first().firstOrNull()?.song
         if (song != null && database.hasRelatedSongs(song.id)) {
+          val relatedSongs = database.getRelatedSongs(song.id).first().eligible()
           quickPicksSource.value =
-            database.getRelatedSongs(song.id).first().eligible().shuffled().take(20)
+            (if (refreshRecommendations) relatedSongs.shuffled() else relatedSongs).take(20)
         } else {
           val fallbackSongs = database.quickPicks().first().eligible()
           quickPicksSource.value =
-            fallbackSongs.shuffled().take(20).ifEmpty {
-              database.songs(SongSortType.CREATE_DATE, true).first().eligible().shuffled().take(20)
-            }
+            (if (refreshRecommendations) fallbackSongs.shuffled() else fallbackSongs)
+              .take(20)
+              .ifEmpty {
+                val songs = database.songs(SongSortType.CREATE_DATE, true).first().eligible()
+                (if (refreshRecommendations) songs.shuffled() else songs).take(20)
+              }
         }
       }
     }
@@ -563,71 +579,130 @@ constructor(
     communityPlaylists.value = playlists.shuffled()
   }
 
-  private suspend fun loadLocalDataPhase() {
+  private suspend fun loadLocalDataPhase(refreshRecommendations: Boolean) {
     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
 
-    getQuickPicks()
+    getQuickPicks(refreshRecommendations)
 
+    val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs)
     forgottenFavorites.value =
-      database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).shuffled().take(20)
+      (if (refreshRecommendations) forgotten.shuffled() else forgotten).take(20)
 
     val fromTimeStamp = System.currentTimeMillis() - 86400000L * 7 * 2
-    val listeningSongs =
+    val listeningSongsSource =
       database
         .mostPlayedSongs(fromTimeStamp, limit = 15, offset = 5)
         .first()
         .filterVideoSongs(hideVideoSongs)
-        .shuffled()
+    val listeningSongs =
+      (if (refreshRecommendations) listeningSongsSource.shuffled() else listeningSongsSource)
         .take(10)
-    val keepListeningAlbums =
+    val keepListeningAlbumsSource =
       database
         .mostPlayedAlbums(fromTimeStamp, limit = 8, offset = 2)
         .first()
         .filter { it.album.thumbnailUrl != null }
-        .shuffled()
+    val keepListeningAlbums =
+      (if (refreshRecommendations) keepListeningAlbumsSource.shuffled() else keepListeningAlbumsSource)
         .take(5)
-    val keepListeningArtists =
+    val keepListeningArtistsSource =
       database
         .mostPlayedArtists(fromTimeStamp)
         .first()
         .filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null }
-        .shuffled()
+    val keepListeningArtists =
+      (if (refreshRecommendations) keepListeningArtistsSource.shuffled() else keepListeningArtistsSource)
         .take(5)
     keepListeningSongs.value = listeningSongs
-    albumsForYou.value = keepListeningAlbums
+    albumsForYou.value =
+      if (refreshRecommendations) keepListeningAlbums.shuffled() else keepListeningAlbums
     keepListening.value =
-      (listeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()
-
-    val quickAccessFromTimeStamp = System.currentTimeMillis() - 86400000L * 30
-    val quickAccessToTimeStamp = System.currentTimeMillis()
-    val quickAccessAlbums =
-      database
-        .mostPlayedAlbums(quickAccessFromTimeStamp, limit = 8, toTimeStamp = quickAccessToTimeStamp)
-        .first()
-        .filter { it.album.thumbnailUrl != null }
-    val quickAccessPlaylists =
-      database
-        .mostPlayedPlaylistsInRange(
-          quickAccessFromTimeStamp,
-          quickAccessToTimeStamp,
-          limit = 8,
-        )
-        .first()
-        .mapNotNull { row ->
-          database.playlist(row.playlistId).first()?.let { row.totalPlayTimeMs to it }
-        }
-    recentHomeItems.value =
-      (quickAccessAlbums.map { (it.timeListened ?: 0L) to it } + quickAccessPlaylists)
-        .sortedByDescending { it.first }
-        .map { it.second }
-        .distinctBy { it.id }
-        .take(8)
+      (listeningSongs + keepListeningAlbums + keepListeningArtists).let {
+        if (refreshRecommendations) it.shuffled() else it
+      }
 
     allLocalItems.value =
       (quickPicks.value.orEmpty() +
           forgottenFavorites.value.orEmpty() +
           keepListening.value.orEmpty())
         .filter { it is Song || it is Album }
+  }
+
+  private suspend fun resolveRecentHomeItem(ref: RecentHomeItemRef): LocalItem? =
+    when (ref.itemType) {
+      RECENT_HOME_ALBUM -> database.album(ref.id).first()
+      RECENT_HOME_PLAYLIST -> database.playlist(ref.id).first()
+      else -> null
+    }
+
+  private suspend fun restoreCachedSnapshot(snapshot: HomeSnapshot) {
+    val preferences = context.dataStore.data.first()
+    val hideExplicit = preferences[HideExplicitKey] ?: false
+    val hideVideoSongs = preferences[HideVideoSongsKey] ?: false
+    val hideYoutubeShorts = preferences[HideYoutubeShortsKey] ?: false
+    homePage.value =
+      snapshot.homePage.copy(
+        sections =
+          snapshot.homePage.sections.mapNotNull { section ->
+            val items =
+              section.items
+                .filterPodcasts()
+                .filterExplicit(hideExplicit)
+                .filterVideoSongs(hideVideoSongs)
+                .filterYoutubeShorts(hideYoutubeShorts)
+            if (items.isEmpty()) null else section.copy(items = items)
+          },
+        continuation = null,
+      )
+    dailyDiscover.value =
+      snapshot.dailyDiscover.mapNotNull { cached ->
+        val seed = database.song(cached.seedId).first() ?: return@mapNotNull null
+        DailyDiscoverItem(seed, cached.recommendation, relatedEndpoint = null)
+      }
+    similarRecommendations.value =
+      snapshot.similarRecommendations?.mapNotNull { cached ->
+        val title =
+          when (cached.titleType) {
+            "song" -> database.song(cached.titleId).first()
+            "album" -> database.album(cached.titleId).first()
+            "artist" -> database.artist(cached.titleId).first()
+            "playlist" -> database.playlist(cached.titleId).first()
+            else -> null
+          } ?: return@mapNotNull null
+        SimilarRecommendation(title, cached.items)
+      }
+    accountPlaylists.value = snapshot.accountPlaylists
+    communityPlaylists.value =
+      if (preferences[ShowHomeCommunityKey] ?: false) {
+        snapshot.communityPlaylists?.map {
+          CommunityPlaylistItem(it.playlist, it.songs)
+        }
+      } else {
+        null
+      }
+    explorePage.value = snapshot.explorePage
+    allYtItems.value =
+      similarRecommendations.value.orEmpty().flatMap { it.items } +
+        homePage.value?.sections.orEmpty().flatMap { it.items }
+  }
+
+  private suspend fun observeRecentHomeItems() {
+    val fromTimeStamp = System.currentTimeMillis() - 86400000L * 30
+    database.recentHomeItemRefs(fromTimeStamp, RECENT_HOME_ITEM_LIMIT).collectLatest { refs ->
+      val items =
+        coroutineScope {
+          refs.map { ref -> async { resolveRecentHomeItem(ref) } }.awaitAll().filterNotNull()
+        }
+      recentHomeItems.value = items
+    }
+  }
+
+  private suspend fun homeAccountKey(): String {
+    val cookie = context.dataStore.data.first()[InnerTubeCookieKey].orEmpty()
+    if (cookie.isBlank()) return "guest"
+    return MessageDigest.getInstance("SHA-256")
+      .digest(cookie.toByteArray())
+      .joinToString("") { byte -> "%02x".format(byte) }
   }
 
   private suspend fun loadSimilarRecommendations() {
@@ -754,7 +829,7 @@ constructor(
     }
   }
 
-  private suspend fun loadNetworkDataPhase() {
+  private suspend fun loadNetworkDataPhase(accountKey: String) {
     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
     val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
@@ -807,16 +882,32 @@ constructor(
     allYtItems.value =
       similarRecommendations.value?.flatMap { it.items }.orEmpty() +
         homePage.value?.sections?.flatMap { it.items }.orEmpty()
+    homeSnapshotStore.save(
+      accountKey = accountKey,
+      homePage = homePage.value ?: return,
+      dailyDiscover = dailyDiscover.value,
+      similarRecommendations = similarRecommendations.value,
+      accountPlaylists = accountPlaylists.value,
+      communityPlaylists = communityPlaylists.value,
+      explorePage = explorePage.value,
+    )
   }
 
-  private suspend fun load() {
-    isLoading.value = true
-
-    loadLocalDataPhase()
-
-    loadNetworkDataPhase()
-
-    isLoading.value = false
+  private suspend fun load(refreshFeed: Boolean, refreshRecommendations: Boolean) {
+    val accountKey = homeAccountKey()
+    if (homePage.value == null) {
+      homeSnapshotStore.load(accountKey)?.let { restoreCachedSnapshot(it) }
+    }
+    val hasCachedHome = homePage.value != null
+    isLoading.value = !hasCachedHome
+    try {
+      loadLocalDataPhase(refreshRecommendations)
+      if (refreshFeed || !hasCachedHome) {
+        loadNetworkDataPhase(accountKey)
+      }
+    } finally {
+      isLoading.value = false
+    }
   }
 
   private val _isLoadingMore = MutableStateFlow(false)
@@ -1070,7 +1161,7 @@ constructor(
         isRefreshing.value = true
         // load() rebuilds the main Home; a selected chip keeps showing its own page.
         val chip = selectedChip.value
-        load()
+        load(refreshFeed = true, refreshRecommendations = true)
         if (chip != null) {
           previousHomePage.value = homePage.value
           loadChip(chip)
@@ -1084,6 +1175,7 @@ constructor(
   }
 
   init {
+    viewModelScope.launch(Dispatchers.IO) { observeRecentHomeItems() }
 
     // The optional sections follow their settings at once: turned on, they load without a
     // refresh of Home; turned off, their data is dropped.
@@ -1123,7 +1215,7 @@ constructor(
         .distinctUntilChanged()
         .first()
 
-      load()
+      load(refreshFeed = false, refreshRecommendations = false)
     }
 
     viewModelScope.launch(Dispatchers.IO) { syncUtils.tryAutoSync() }

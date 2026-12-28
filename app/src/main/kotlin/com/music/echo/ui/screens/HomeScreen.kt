@@ -187,6 +187,12 @@ private const val HomeSongListMinSongs = 4
 /** YouTube Music sections shown before the personal ones, as at the top of its own Home. */
 private const val HomeLeadingYouTubeSections = 3
 
+private fun isQuickPicksTitle(title: String?, localizedTitle: String): Boolean =
+  title?.let {
+    it.contains("quick pick", ignoreCase = true) ||
+      it.equals(localizedTitle, ignoreCase = true)
+  } == true
+
 sealed class HomeSection(val id: String, val baseWeight: Int) {
   data object QuickAccess : HomeSection("quick_access", 100)
 
@@ -860,8 +866,14 @@ fun HomeScreen(
         when (section) {
           HomeSection.QuickAccess -> 20000
           is HomeSection.HomePageSection ->
-            if (section.index < HomeLeadingYouTubeSections) 10000 - section.index
-            else -section.index
+            when {
+              isQuickPicksTitle(
+                homePage?.sections?.getOrNull(section.index)?.title,
+                quickPicksTitle,
+              ) -> 15000
+              section.index < HomeLeadingYouTubeSections -> 10000 - section.index
+              else -> -section.index
+            }
           else -> 1000 + (middleOrder[section] ?: 0)
         }
       }
@@ -1463,9 +1475,7 @@ fun HomeScreen(
                   rawItems.isNotEmpty() &&
                     rawItems.all { it is SongItem } &&
                     sectionSongs.distinctBy { it.id }.size >= HomeSongListMinSongs
-                val isQuickPicksSection =
-                  sectionData.title.contains("quick pick", ignoreCase = true) ||
-                    sectionData.title.equals(quickPicksTitle, ignoreCase = true)
+                val isQuickPicksSection = isQuickPicksTitle(sectionData.title, quickPicksTitle)
 
                 item(key = "home_section_title_${section.index}") {
                   NavigationTitle(
