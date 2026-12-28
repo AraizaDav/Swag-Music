@@ -943,7 +943,7 @@ fun WhatsNewDialog(
         modifier = Modifier.padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // Header block matching UpdateAvailableDialog & Echo Music aesthetic
+        // Header block matching UpdateAvailableDialog & Swag Music aesthetic
         Surface(
           modifier = Modifier.fillMaxWidth(),
           shape = blockShape,

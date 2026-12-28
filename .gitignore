@@ -9,6 +9,8 @@
 .cxx
 local.properties
 .kotlin/
+*.jks
+*.keystore
 
 # Mac
 .DS_Store

@@ -118,7 +118,7 @@ data class LanPeerState(
 /**
  * Zero-server-cost LAN sync manager using Android NsdManager (_echomusic._tcp.) and an embedded
  * lightweight HTTP/1.1 JSON server for playback handoff, Echo Connect remote control, and podcast
- * progress synchronization with Echo Music Desktop.
+ * progress synchronization with Swag Music Desktop.
  */
 class LanSyncManager private constructor(private val appContext: Context) {
 

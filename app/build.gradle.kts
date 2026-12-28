@@ -22,8 +22,21 @@ plugins {
 // com.spotify.music, tested on OriginOS 7 / India) to install Echo under that package.
 val vivoIslandPackage = project.findProperty("vivoIslandPackage")?.toString()?.takeIf { it.isNotBlank() }
 
-// google-services.json only matches the default package, so skip Firebase for vivo builds.
-val hasGoogleServicesConfig = file("google-services.json").exists() && vivoIslandPackage == null
+// Apply Firebase only when google-services.json contains a client for this package.
+val swagMusicApplicationId = "com.swag.music"
+val googleServicesConfig = file("google-services.json")
+val hasGoogleServicesConfig =
+  vivoIslandPackage == null &&
+    googleServicesConfig.exists() &&
+    Regex("\"package_name\"\\s*:\\s*\"${Regex.escape(swagMusicApplicationId)}\"")
+      .containsMatchIn(googleServicesConfig.readText())
+val configuredKeystorePath =
+  localProperties.getProperty("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseKeystoreFile =
+  configuredKeystorePath?.let { rootProject.file(it) }
+    ?: rootProject.file("keystore.jks").takeIf { it.exists() }
+    ?: rootProject.file("app/keystore/release.keystore")
 
 if (hasGoogleServicesConfig) {
   apply(plugin = "com.google.gms.google-services")
@@ -36,7 +49,7 @@ android {
   ndkVersion = "28.2.13676358"
 
   defaultConfig {
-    applicationId = vivoIslandPackage ?: "echo.music.iad1tya"
+    applicationId = vivoIslandPackage ?: swagMusicApplicationId
     minSdk = 26
     targetSdk = 36
     versionCode = 174
@@ -135,16 +148,11 @@ android {
       keyPassword = "android"
     }
     create("release") {
-      val keystoreFile = rootProject.file("keystore.jks")
-      if (keystoreFile.exists()) {
-        storeFile = keystoreFile
-      } else {
-        val localKeystore = file("keystore/release.keystore")
-        if (localKeystore.exists()) storeFile = localKeystore
-      }
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = System.getenv("KEY_ALIAS")
-      keyPassword = System.getenv("KEY_PASSWORD")
+      if (releaseKeystoreFile.exists()) storeFile = releaseKeystoreFile
+      storePassword =
+        localProperties.getProperty("STORE_PASSWORD") ?: System.getenv("STORE_PASSWORD")
+      keyAlias = localProperties.getProperty("KEY_ALIAS") ?: System.getenv("KEY_ALIAS")
+      keyPassword = localProperties.getProperty("KEY_PASSWORD") ?: System.getenv("KEY_PASSWORD")
     }
     getByName("debug") {
       keyAlias = "androiddebugkey"
@@ -161,9 +169,7 @@ android {
       isCrunchPngs = false
       isDebuggable = false
       signingConfig =
-        if (
-          rootProject.file("keystore.jks").exists() || file("keystore/release.keystore").exists()
-        ) {
+        if (releaseKeystoreFile.exists()) {
           signingConfigs.getByName("release")
         } else {
           signingConfigs.getByName("debug")

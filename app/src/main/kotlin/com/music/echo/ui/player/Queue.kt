@@ -1361,6 +1361,51 @@ fun Queue(
                           )
                           Spacer(Modifier.width(4.dp))
                         }
+                        val queueSource =
+                          window.mediaItem.mediaMetadata.extras?.getString(
+                            echo.music.iad1tya.playback.MusicService.QUEUE_SOURCE_EXTRA,
+                          )
+                        if (
+                          queueSource == echo.music.iad1tya.playback.MusicService.QUEUE_SOURCE_QUEUE ||
+                            queueSource ==
+                              echo.music.iad1tya.playback.MusicService.QUEUE_SOURCE_PLAY_NEXT
+                        ) {
+                          Icon(
+                            painter =
+                              painterResource(
+                                if (
+                                  queueSource ==
+                                    echo.music.iad1tya.playback.MusicService.QUEUE_SOURCE_QUEUE
+                                ) {
+                                  R.drawable.queue_music
+                                } else {
+                                  R.drawable.playlist_play
+                                },
+                              ),
+                            contentDescription =
+                              stringResource(
+                                if (
+                                  queueSource ==
+                                    echo.music.iad1tya.playback.MusicService.QUEUE_SOURCE_QUEUE
+                                ) {
+                                  R.string.add_to_queue
+                                } else {
+                                  R.string.play_next
+                                },
+                              ),
+                            tint =
+                              if (
+                                queueSource ==
+                                  echo.music.iad1tya.playback.MusicService.QUEUE_SOURCE_QUEUE
+                              ) {
+                                Color(0xFF00FF5E)
+                              } else {
+                                Color(0xFF168BFF)
+                              },
+                            modifier = Modifier.size(20.dp),
+                          )
+                          Spacer(Modifier.width(4.dp))
+                        }
                         if (!isListenTogetherGuest) {
                           IconButton(
                             onClick = {

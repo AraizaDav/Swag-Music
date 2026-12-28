@@ -75,7 +75,7 @@ private enum class CardFormat {
 }
 
 /**
- * Minimal chooser shown when tapping Share: matches Echo Music's grouped smooth-corner aesthetic
+ * Minimal chooser shown when tapping Share: matches Swag Music's grouped smooth-corner aesthetic
  * and offers only "Share as card" and "Share as URL".
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,7 +152,7 @@ fun SongShareOptionsDialog(
           }
         }
 
-        // Signature Echo Music grouped-list option rows
+        // Signature Swag Music grouped-list option rows
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
           ShareOptionRow(
             iconRes = R.drawable.ic_share_card,

@@ -3,12 +3,17 @@ package echo.music.iad1tya.ui.menu
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +22,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,10 +85,19 @@ fun AddToPlaylistDialog(
   var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
   var showDuplicateDialog by remember { mutableStateOf(false) }
-  var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
-  var songIds by remember { mutableStateOf<List<String>?>(null) }
-  var duplicates by remember { mutableStateOf(emptyList<String>()) }
+  var selectedPlaylistIds by remember { mutableStateOf(emptySet<String>()) }
+  var pendingActions by remember {
+    mutableStateOf<List<Triple<Playlist, List<String>, List<String>>>>(emptyList())
+  }
   var searchQuery by rememberSaveable { mutableStateOf("") }
+
+  LaunchedEffect(isVisible) {
+    if (!isVisible) {
+      selectedPlaylistIds = emptySet()
+      pendingActions = emptyList()
+    }
+  }
+
   val filteredPlaylists =
     remember(playlists, searchQuery) {
       if (searchQuery.isBlank()) {
@@ -92,10 +107,89 @@ fun AddToPlaylistDialog(
       }
     }
 
+  val totalDuplicatesCount =
+    remember(pendingActions) {
+      pendingActions.flatMap { it.third }.distinct().size
+    }
+
+  fun togglePlaylistSelection(playlistId: String) {
+    selectedPlaylistIds =
+      if (playlistId in selectedPlaylistIds) {
+        selectedPlaylistIds - playlistId
+      } else {
+        selectedPlaylistIds + playlistId
+      }
+  }
+
+  fun showAddedToast(targets: List<Playlist>) {
+    val label =
+      if (targets.size == 1) targets.first().playlist.name else "${targets.size} playlists"
+    Toast.makeText(
+        context,
+        context.getString(R.string.added_to_playlist, label),
+        Toast.LENGTH_SHORT,
+      )
+      .show()
+  }
+
   if (isVisible) {
     val totalItemsCount = 1 + filteredPlaylists.size
     ListDialog(
       onDismiss = onDismiss,
+      bottomBar = {
+        Row(
+          horizontalArrangement = Arrangement.End,
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+        ) {
+          TextButton(onClick = onDismiss) {
+            Text(stringResource(android.R.string.cancel))
+          }
+          Spacer(Modifier.width(8.dp))
+          Button(
+            enabled = selectedPlaylistIds.isNotEmpty(),
+            onClick = {
+              val targets = playlists.filter { it.id in selectedPlaylistIds }
+              if (targets.isEmpty()) return@Button
+              coroutineScope.launch {
+                val resolved =
+                  withContext(Dispatchers.IO) {
+                    var cachedIds: List<String>? = null
+                    targets.map { playlist ->
+                      val ids = cachedIds ?: onGetSong(playlist).also { cachedIds = it }
+                      val dupes = database.playlistDuplicates(playlist.id, ids)
+                      Triple(playlist, ids, dupes)
+                    }
+                  }
+                val hasDuplicates = resolved.any { it.third.isNotEmpty() }
+                if (hasDuplicates) {
+                  pendingActions = resolved
+                  showDuplicateDialog = true
+                } else {
+                  onDismiss()
+                  withContext(Dispatchers.IO) {
+                    resolved.forEach { (playlist, ids, _) ->
+                      database.addSongToPlaylist(playlist, ids)
+                      playlist.playlist.browseId?.let { plist ->
+                        ids.forEach { YouTube.addToPlaylist(plist, it) }
+                      }
+                    }
+                  }
+                  showAddedToast(targets)
+                }
+              }
+            },
+          ) {
+            Text(
+              if (selectedPlaylistIds.isEmpty()) {
+                stringResource(R.string.done)
+              } else {
+                "${stringResource(R.string.done)} (${selectedPlaylistIds.size})"
+              },
+            )
+          }
+        }
+      },
     ) {
       item {
         ListItem(
@@ -197,37 +291,17 @@ fun AddToPlaylistDialog(
       }
 
       itemsIndexed(filteredPlaylists) { index, playlist ->
+        val isSelected = playlist.id in selectedPlaylistIds
         PlaylistListItem(
           playlist = playlist,
           shape = listItemShape(index = index + 1, count = totalItemsCount),
-          modifier =
-            Modifier.clickable {
-              selectedPlaylist = playlist
-              coroutineScope.launch {
-                val ids = songIds ?: withContext(Dispatchers.IO) { onGetSong(playlist) }
-                songIds = ids
-                val dupes =
-                  withContext(Dispatchers.IO) { database.playlistDuplicates(playlist.id, ids) }
-                duplicates = dupes
-                if (dupes.isNotEmpty()) {
-                  showDuplicateDialog = true
-                } else {
-                  onDismiss()
-                  withContext(Dispatchers.IO) {
-                    database.addSongToPlaylist(playlist, ids)
-                    playlist.playlist.browseId?.let { plist ->
-                      ids.forEach { YouTube.addToPlaylist(plist, it) }
-                    }
-                  }
-                  Toast.makeText(
-                      context,
-                      context.getString(R.string.added_to_playlist, playlist.playlist.name),
-                      Toast.LENGTH_SHORT,
-                    )
-                    .show()
-                }
-              }
-            },
+          trailingContent = {
+            Checkbox(
+              checked = isSelected,
+              onCheckedChange = { togglePlaylistSelection(playlist.id) },
+            )
+          },
+          modifier = Modifier.clickable { togglePlaylistSelection(playlist.id) },
         )
       }
     }
@@ -249,36 +323,43 @@ fun AddToPlaylistDialog(
           onClick = {
             showDuplicateDialog = false
             onDismiss()
-            val targetPlaylist = selectedPlaylist ?: return@TextButton
-            val toRemoveSongIds = duplicates.toSet()
+            val actions = pendingActions
             coroutineScope.launch(Dispatchers.IO) {
-              val maps =
-                database.playlistSongMaps(targetPlaylist.id, 0).filter {
-                  it.songId in toRemoveSongIds
+              val affected = mutableListOf<Playlist>()
+              actions.forEach { (playlist, _, dupes) ->
+                if (dupes.isEmpty()) return@forEach
+                affected.add(playlist)
+                val toRemoveSongIds = dupes.toSet()
+                val maps =
+                  database.playlistSongMaps(playlist.id, 0).filter {
+                    it.songId in toRemoveSongIds
+                  }
+                database.transaction {
+                  maps.forEach { map ->
+                    move(map.playlistId, map.position, Int.MAX_VALUE)
+                    delete(map.copy(position = Int.MAX_VALUE))
+                  }
                 }
-              database.transaction {
-                maps.forEach { map ->
-                  move(map.playlistId, map.position, Int.MAX_VALUE)
-                  delete(map.copy(position = Int.MAX_VALUE))
-                }
-              }
-              targetPlaylist.playlist.browseId?.let { browseId ->
-                maps.forEach { map ->
-                  map.setVideoId?.let { setVideoId ->
-                    YouTube.removeFromPlaylist(browseId, map.songId, setVideoId)
+                playlist.playlist.browseId?.let { browseId ->
+                  maps.forEach { map ->
+                    map.setVideoId?.let { setVideoId ->
+                      YouTube.removeFromPlaylist(browseId, map.songId, setVideoId)
+                    }
                   }
                 }
               }
               withContext(Dispatchers.Main) {
-                Toast.makeText(
-                    context,
-                    context.getString(
-                      R.string.removed_song_from_playlist,
-                      targetPlaylist.playlist.name,
-                    ),
-                    Toast.LENGTH_SHORT,
-                  )
-                  .show()
+                if (affected.isNotEmpty()) {
+                  val label =
+                    if (affected.size == 1) affected.first().playlist.name
+                    else "${affected.size} playlists"
+                  Toast.makeText(
+                      context,
+                      context.getString(R.string.removed_song_from_playlist, label),
+                      Toast.LENGTH_SHORT,
+                    )
+                    .show()
+                }
               }
             }
           },
@@ -293,24 +374,19 @@ fun AddToPlaylistDialog(
           onClick = {
             showDuplicateDialog = false
             onDismiss()
-            val targetPlaylist = selectedPlaylist ?: return@TextButton
-            val nonDuplicates = songIds.orEmpty().filter { !duplicates.contains(it) }
+            val actions = pendingActions
             coroutineScope.launch(Dispatchers.IO) {
-              if (nonDuplicates.isNotEmpty()) {
-                database.transaction {
-                  addSongToPlaylist(targetPlaylist, nonDuplicates)
-                }
-                targetPlaylist.playlist.browseId?.let { plist ->
-                  nonDuplicates.forEach { YouTube.addToPlaylist(plist, it) }
+              actions.forEach { (playlist, ids, dupes) ->
+                val nonDuplicates = ids.filter { !dupes.contains(it) }
+                if (nonDuplicates.isNotEmpty()) {
+                  database.transaction { addSongToPlaylist(playlist, nonDuplicates) }
+                  playlist.playlist.browseId?.let { plist ->
+                    nonDuplicates.forEach { YouTube.addToPlaylist(plist, it) }
+                  }
                 }
               }
               withContext(Dispatchers.Main) {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.added_to_playlist, targetPlaylist.playlist.name),
-                    Toast.LENGTH_SHORT,
-                  )
-                  .show()
+                if (actions.isNotEmpty()) showAddedToast(actions.map { it.first })
               }
             }
           },
@@ -322,20 +398,16 @@ fun AddToPlaylistDialog(
           onClick = {
             showDuplicateDialog = false
             onDismiss()
-            val targetPlaylist = selectedPlaylist ?: return@TextButton
-            val allIds = songIds.orEmpty()
+            val actions = pendingActions
             coroutineScope.launch(Dispatchers.IO) {
-              database.transaction { addSongToPlaylist(targetPlaylist, allIds) }
-              targetPlaylist.playlist.browseId?.let { plist ->
-                allIds.forEach { YouTube.addToPlaylist(plist, it) }
+              actions.forEach { (playlist, ids, _) ->
+                database.transaction { addSongToPlaylist(playlist, ids) }
+                playlist.playlist.browseId?.let { plist ->
+                  ids.forEach { YouTube.addToPlaylist(plist, it) }
+                }
               }
               withContext(Dispatchers.Main) {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.added_to_playlist, targetPlaylist.playlist.name),
-                    Toast.LENGTH_SHORT,
-                  )
-                  .show()
+                if (actions.isNotEmpty()) showAddedToast(actions.map { it.first })
               }
             }
           },
@@ -351,10 +423,10 @@ fun AddToPlaylistDialog(
     ) {
       Text(
         text =
-          if (duplicates.size == 1) {
+          if (totalDuplicatesCount == 1) {
             stringResource(R.string.duplicates_description_single)
           } else {
-            stringResource(R.string.duplicates_description_multiple, duplicates.size)
+            stringResource(R.string.duplicates_description_multiple, totalDuplicatesCount)
           },
         textAlign = TextAlign.Start,
         modifier = Modifier.align(Alignment.Start),

@@ -1,5 +1,8 @@
 {
   "features": [
+    "App identity: rename the Android app to Swag Music and use application ID com.swag.music so it can be installed beside the existing app installation",
+    "Playlists: allow selecting multiple playlists at once in the Add to playlist dialog",
+    "Playback queue: Add to queue inserts after the current song and pending Play Next/queue items in FIFO order; queue rows show vivid green queue and blue Play Next source icons, and swiping right adds to queue while swiping left plays next",
     "Android Auto: \"Lossless\" and \"Mix\" after the artist when they apply, a button to turn the Mix on or off for the queue playing, and the radio button next to like so the small player shows it",
     "Local Taste Engine: Offline, account-free algorithmic recommendation engine with skip tracking and taste mix generation",
     "Local Taste Engine (Slice 2): Multi-source Last.fm recommendation pipeline (similar tracks, similar artists, top genres) with 1-hour taste snapshot caching and additive scoring bonuses",
@@ -49,14 +52,15 @@
     "Spotify: resolve login failures and session expiration using Vivi Music's mobile user-agent WebView flow, resilient nuance caching with GitHub Gist API fallback, server-time offset fallback, and automatic anonymous token recovery (#854, #884)",
     "Artist page: the artist's video, or the Apple Music motion art of a top song, plays behind the photo instead of in a small square next to the name, with a chip naming the song; no more stretched YouTube clips, and a lighter fade over the header",
     "Player: the progress bar shows the right length for each song, instead of a previous song's length after skipping or a shorter catalog length; seeking no longer jumps to the next song",
-    "Playback: pressing a headset/Bluetooth play button while Echo isn't playing no longer makes Android report \"Echo Music isn't responding\"",
+    "Playback: pressing a headset/Bluetooth play button while Echo isn't playing no longer makes Android report \"Swag Music isn't responding\"",
     "Echo Connect: pairing with the desktop app no longer times out when mobile data is on; the phone now announces its Wi-Fi address instead of a cellular, CLAT or VPN one",
     "Bluetooth / Car Display: keep MediaLibrarySession metadata active on car head units when the screen locks by skipping ScreenOffVolumeKeyController remote-session takeover on Bluetooth and car audio routes (#1042)",
     "Widgets: fix Echo Adaptive Player widget title and cover art failing to update on song changes by reducing multi-layout RemoteViews bitmap size under Binder limits, falling back to live metadata, and refreshing immediately on track transitions (#921)",
     "Playback: parse Monochrome artistNames and millisecond durations in ExtraAudioSources, and enforce core-title matching plus alternate-version rejection in TrackMatcher so soundtrack/remake mismatches fall back cleanly (#1033)",
     "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)",
     "Mix (Beta): bound background look-ahead analysis on battery, metered networks, low battery, thermal pressure, and low OS memory; shrink ONNX CPU memory arenas after inference, lazily load/release Beat This! models, trim image/render buffers on memory pressure, serialize active beat-analysis jobs, propagate cancellation into Beat This! / Silero VAD inference, and reuse Silero buffers with early vocal-head exit to eliminate severe battery, data, and 2 GB+ RAM drain / background kills (#1135)",
-    "Video: the app follows auto-rotate again after returning from the video screen (#1097)"
+    "Video: the app follows auto-rotate again after returning from the video screen (#1097)",
+    "Playback: keep Play Next advancing to upcoming shuffled tracks instead of replaying previously played songs, and preserve existing shuffle order when adding songs to the queue"
   ],
   "contributors": [
     "PurveshShinde"

@@ -76,7 +76,7 @@ import kotlin.math.roundToInt
 class AudioLabViewModel @Inject constructor(val dspController: DspController) : ViewModel()
 
 /**
- * Redesigned Audio Lab & Signal Path screen matching Echo Music's Material 3 aesthetics: connected
+ * Redesigned Audio Lab & Signal Path screen matching Swag Music's Material 3 aesthetics: connected
  * vertical DSP signal chain, Progenitor studio reverb, Spatial 8D orbit, and quick EQ/widener
  * controls.
  */

@@ -208,6 +208,7 @@ fun ListDialog(
   modifier: Modifier = Modifier,
   color: androidx.compose.ui.graphics.Color = AlertDialogDefaults.containerColor,
   title: (@Composable () -> Unit)? = null,
+  bottomBar: (@Composable () -> Unit)? = null,
   content: LazyListScope.() -> Unit,
 ) {
   val isNothing = MaterialTheme.isNothingTheme
@@ -238,9 +239,17 @@ fun ListDialog(
           }
         }
         LazyColumn(
-          contentPadding = PaddingValues(top = if (title != null) 0.dp else 24.dp, bottom = 24.dp),
+          modifier = if (bottomBar != null) Modifier.weight(1f, fill = false) else Modifier,
+          contentPadding =
+            PaddingValues(
+              top = if (title != null) 0.dp else 24.dp,
+              bottom = if (bottomBar != null) 8.dp else 24.dp,
+            ),
           content = content,
         )
+        if (bottomBar != null) {
+          bottomBar()
+        }
       }
     }
   }

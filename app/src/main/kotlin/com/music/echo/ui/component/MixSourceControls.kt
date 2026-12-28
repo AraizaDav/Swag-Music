@@ -77,7 +77,7 @@ import kotlin.math.roundToInt
 
 /**
  * Compact circular "Mix (Beta)" action button designed to sit inline with Save and Play on
- * playlist and album headers, matching Echo Music's 48dp circular action buttons.
+ * playlist and album headers, matching Swag Music's 48dp circular action buttons.
  */
 @Composable
 fun MixPlayButton(modifier: Modifier = Modifier, onPlay: () -> Unit) {
@@ -121,7 +121,7 @@ fun MixPlayButton(modifier: Modifier = Modifier, onPlay: () -> Unit) {
 }
 
 /**
- * Styled Mix (Beta) confirmation popup matching Echo Music's Material 3 / Nothing aesthetics.
+ * Styled Mix (Beta) confirmation popup matching Swag Music's Material 3 / Nothing aesthetics.
  */
 @Composable
 private fun MixStartDialog(onDismiss: () -> Unit, onStart: (pickBest: Boolean) -> Unit) {
@@ -323,7 +323,7 @@ private fun mixAllowed(): Boolean {
   return role != echo.music.iad1tya.listentogether.RoomRole.GUEST
 }
 
-/** The mix switches for the queue playing now, styled as an Echo Music card in the queue sheet. */
+/** The mix switches for the queue playing now, styled as an Swag Music card in the queue sheet. */
 @Composable
 fun MixQueueSwitches(modifier: Modifier = Modifier) {
   val playerConnection = LocalPlayerConnection.current ?: return
@@ -609,7 +609,7 @@ fun rememberMixPulse(active: Boolean, bpm: Float?): androidx.compose.runtime.Sta
 }
 
 /**
- * Mix status tag on the music page, styled to match Echo Music's audio codec badge.
+ * Mix status tag on the music page, styled to match Swag Music's audio codec badge.
  */
 @Composable
 fun MixStatusPill(

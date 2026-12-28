@@ -115,12 +115,14 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     }
 
     AppContextHolder.initialize(this)
-    NewEpisodesWorker.schedule(this)
-    echo.music.iad1tya.utils.cipher.CipherDeobfuscator.initialize(this)
-    echo.music.iad1tya.utils.YTPlayerUtils.initialize()
 
     if (BuildConfig.DEBUG) {
       Timber.plant(Timber.DebugTree())
+    }
+
+    applicationScope.launch(Dispatchers.IO) {
+      echo.music.iad1tya.utils.cipher.CipherDeobfuscator.initialize(this@App)
+      NewEpisodesWorker.schedule(this@App)
     }
 
     applicationScope.launch(Dispatchers.IO) {
@@ -154,9 +156,15 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
       }
       echo.music.iad1tya.utils.InnerTubeXResolver.init(this@App)
       observeSettingsChanges()
-      // The first search of a session opened the connection and loaded its parsers while the user
-      // was already typing.
-      launch(Dispatchers.IO) { YouTube.searchSuggestions("a") }
+      // Defer WebView pre-warming and search parser warm-up until after the first UI frames settle.
+      launch(Dispatchers.IO) {
+        kotlinx.coroutines.delay(2500L)
+        YouTube.searchSuggestions("a")
+      }
+      launch {
+        kotlinx.coroutines.delay(3500L)
+        echo.music.iad1tya.utils.YTPlayerUtils.initialize()
+      }
     }
   }
 

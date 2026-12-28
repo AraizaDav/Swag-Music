@@ -921,19 +921,16 @@ class MainActivity : ComponentActivity() {
         val bottomInsetDp = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
 
         val navController = rememberNavController()
-        val blockedArtists by
-          dataStore.data
-            .map { it[BlockedArtistsKey] ?: emptySet() }
-            .collectAsState(initial = emptySet())
-        LaunchedEffect(blockedArtists) {
-          com.music.innertube.YouTube.blockedArtists = blockedArtists
-        }
-        val dislikedSongs by
-          dataStore.data
-            .map { it[DislikedSongsKey] ?: emptySet() }
-            .collectAsState(initial = emptySet())
-        LaunchedEffect(dislikedSongs) {
-          com.music.innertube.YouTube.dislikedSongs = dislikedSongs
+        LaunchedEffect(Unit) {
+          withContext(Dispatchers.IO) {
+            dataStore.data
+              .map { (it[BlockedArtistsKey] ?: emptySet()) to (it[DislikedSongsKey] ?: emptySet()) }
+              .distinctUntilChanged()
+              .collect { (blocked, disliked) ->
+                com.music.innertube.YouTube.blockedArtists = blocked
+                com.music.innertube.YouTube.dislikedSongs = disliked
+              }
+          }
         }
         val homeViewModel: HomeViewModel = hiltViewModel()
         val accountImageUrl by homeViewModel.accountImageUrl.collectAsState()
@@ -1304,7 +1301,7 @@ class MainActivity : ComponentActivity() {
 
         val currentTitle =
           when (navBackStackEntry?.destination?.route) {
-            Screens.Home.route -> "Echo Music"
+            Screens.Home.route -> "Swag Music"
             Screens.Search.route -> stringResource(R.string.search)
             Screens.Library.route -> stringResource(R.string.filter_library)
             Screens.ListenTogether.route -> stringResource(R.string.together)

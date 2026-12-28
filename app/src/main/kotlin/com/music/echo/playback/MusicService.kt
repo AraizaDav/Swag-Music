@@ -20,6 +20,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
+import android.os.Bundle
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.edit
@@ -845,20 +846,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private lateinit var ipVersion: IpVersion
 
   fun getEffectiveAudioQuality(): echo.music.iad1tya.constants.AudioQuality {
-    val dataSaver = runCatching {
-      dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false)
-    }
-      .getOrDefault(false)
+    val prefs = runCatching { runBlocking(Dispatchers.IO) { dataStore.data.first() } }.getOrNull()
+    return getEffectiveAudioQuality(prefs)
+  }
+
+  fun getEffectiveAudioQuality(
+    prefs: androidx.datastore.preferences.core.Preferences?,
+  ): echo.music.iad1tya.constants.AudioQuality {
+    if (prefs == null) return echo.music.iad1tya.constants.AudioQuality.LOSSLESS
+    val dataSaver = prefs[echo.music.iad1tya.constants.DataSaverEnabledKey] ?: false
     if (dataSaver) return echo.music.iad1tya.constants.AudioQuality.LOW
 
     val isMetered = runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(false)
     val wifiQuality =
-      dataStore
-        .get(echo.music.iad1tya.constants.AudioQualityWifiKey)
+      prefs[echo.music.iad1tya.constants.AudioQualityWifiKey]
         .toEnum(echo.music.iad1tya.constants.AudioQuality.LOSSLESS)
     val cellularQuality =
-      dataStore
-        .get(echo.music.iad1tya.constants.AudioQualityCellularKey)
+      prefs[echo.music.iad1tya.constants.AudioQualityCellularKey]
         .toEnum(echo.music.iad1tya.constants.AudioQuality.MEDIUM)
 
     return if (isMetered) cellularQuality else wifiQuality
@@ -1584,7 +1588,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         setSmallIcon(R.drawable.ic_launcher_nobg)
       },
     )
-    player = createExoPlayer()
+    val initialPrefs = runCatching { runBlocking(Dispatchers.IO) { dataStore.data.first() } }.getOrNull()
+    player = createExoPlayer(initialPrefs)
     _playerFlow.value = player
     player.addListener(this@MusicService)
     sleepTimer = SleepTimer(scope, player)
@@ -1658,10 +1663,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         .distinctUntilChanged()
         .collect { screenOffVolumeKeyController?.setUserEnabled(it) }
     }
-    player.repeatMode = dataStore.get(RepeatModeKey, REPEAT_MODE_OFF)
+    player.repeatMode = initialPrefs?.get(RepeatModeKey) ?: REPEAT_MODE_OFF
 
-    if (dataStore.get(RememberShuffleAndRepeatKey, true)) {
-      player.shuffleModeEnabled = dataStore.get(ShuffleModeKey, false)
+    if (initialPrefs?.get(RememberShuffleAndRepeatKey) ?: true) {
+      player.shuffleModeEnabled = initialPrefs?.get(ShuffleModeKey) ?: false
     }
 
     val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
@@ -1680,9 +1685,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
 
-    audioQuality = getEffectiveAudioQuality()
-    ipVersion = dataStore.get(IpVersionKey).toEnum(IpVersion.AUTO)
-    playerVolume = MutableStateFlow(restorePlayerVolume(dataStore.get(PlayerVolumeKey, 1f)))
+    audioQuality = getEffectiveAudioQuality(initialPrefs)
+    ipVersion = initialPrefs?.get(IpVersionKey).toEnum(IpVersion.AUTO)
+    playerVolume =
+      MutableStateFlow(restorePlayerVolume(initialPrefs?.get(PlayerVolumeKey) ?: 1f))
 
     initializeCast()
 
@@ -1827,7 +1833,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     var isFirstQualityEmit = true
     scope.launch {
       dataStore.data
-        .map { getEffectiveAudioQuality() }
+        .map { getEffectiveAudioQuality(it) }
         .distinctUntilChanged()
         .collect { newQuality ->
           val oldQuality = audioQuality
@@ -2635,7 +2641,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
-  private fun createExoPlayer(): ExoPlayer {
+  private fun createExoPlayer(
+    initialPrefs: androidx.datastore.preferences.core.Preferences? = null,
+  ): ExoPlayer {
     val eqProcessor = CustomEqualizerAudioProcessor()
     dspController.addAudioProcessor(eqProcessor)
 
@@ -2646,22 +2654,24 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val stereoWidener = StereoWidenerAudioProcessor()
     val spatialReverb = SpatialReverbAudioProcessor()
 
-    runBlocking {
-      val skipSilence = dataStore.get(SkipSilenceKey, false)
-      val instantSkip = dataStore.get(SkipSilenceInstantKey, false)
-      silenceProcessor.instantModeEnabled = skipSilence && instantSkip
-      stereoWidener.width = if (dataStore.get(SpatialAudioKey, false)) SPATIAL_AUDIO_WIDTH else 1f
-      val preset =
-        runCatching { ReverbPreset.valueOf(dataStore.get(DspReverbPresetKey, ReverbPreset.OFF.name)) }
-          .getOrDefault(ReverbPreset.OFF)
-      val roomSize = dataStore.get(DspReverbRoomSizeKey, preset.defaultRoomSize)
-      val wet = dataStore.get(DspReverbWetKey, preset.defaultWet)
-      val spatial8d = dataStore.get(DspSpatial8dEnabledKey, false)
-      val speed8d = dataStore.get(DspSpatial8dSpeedKey, 0.14f)
-      val depth8d = dataStore.get(DspSpatial8dDepthKey, 0.75f)
-      dspController.setReverb(preset, roomSize, wet)
-      dspController.setSpatial8d(spatial8d, speed8d, depth8d)
-    }
+    val prefs =
+      initialPrefs ?: runCatching { runBlocking(Dispatchers.IO) { dataStore.data.first() } }.getOrNull()
+    val skipSilence = prefs?.get(SkipSilenceKey) ?: false
+    val instantSkip = prefs?.get(SkipSilenceInstantKey) ?: false
+    silenceProcessor.instantModeEnabled = skipSilence && instantSkip
+    stereoWidener.width = if (prefs?.get(SpatialAudioKey) == true) SPATIAL_AUDIO_WIDTH else 1f
+    val preset =
+      runCatching {
+          ReverbPreset.valueOf(prefs?.get(DspReverbPresetKey) ?: ReverbPreset.OFF.name)
+        }
+        .getOrDefault(ReverbPreset.OFF)
+    val roomSize = prefs?.get(DspReverbRoomSizeKey) ?: preset.defaultRoomSize
+    val wet = prefs?.get(DspReverbWetKey) ?: preset.defaultWet
+    val spatial8d = prefs?.get(DspSpatial8dEnabledKey) ?: false
+    val speed8d = prefs?.get(DspSpatial8dSpeedKey) ?: 0.14f
+    val depth8d = prefs?.get(DspSpatial8dDepthKey) ?: 0.75f
+    dspController.setReverb(preset, roomSize, wet)
+    dspController.setSpatial8d(spatial8d, speed8d, depth8d)
     dspController.addSpatialReverb(spatialReverb)
 
     val player =
@@ -2703,12 +2713,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     playerEqProcessors[player] = eqProcessor
 
     player.apply {
-      runBlocking {
-        val offload = dataStore.get(AudioOffload, false)
-        val crossfade = dataStore.get(CrossfadeEnabledKey, false)
-        setOffloadEnabled(if (crossfade) false else offload)
-        skipSilenceEnabled = dataStore.get(SkipSilenceKey, false)
-      }
+      val offload = prefs?.get(AudioOffload) ?: false
+      val crossfade = prefs?.get(CrossfadeEnabledKey) ?: false
+      setOffloadEnabled(if (crossfade) false else offload)
+      skipSilenceEnabled = skipSilence
       addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
       addAnalyticsListener(diagAnalytics)
       // A lossless stream starting or ending changes what the car shows after the artist.
@@ -3708,14 +3716,17 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   fun playNext(items: List<MediaItem>) {
+    if (items.isEmpty()) return
     val isCasting = castConnectionHandler?.isCasting?.value == true
     Timber.d(
       "CastFlow.playNext: items=${items.size}, isCasting=$isCasting, playerItemCount=${player.mediaItemCount}",
     )
 
+    val markedItems = items.map { it.withQueueSource(QUEUE_SOURCE_PLAY_NEXT) }
+
     if ((player.mediaItemCount == 0 || player.playbackState == STATE_IDLE) && !isCasting) {
       Timber.d("CastFlow.playNext: empty queue, setting items directly")
-      player.setMediaItems(items)
+      player.setMediaItems(markedItems)
       player.prepare()
       if (player.playWhenReady) {
         player.play()
@@ -3738,10 +3749,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       indicesToRemove.sortedDescending().forEach { index -> player.removeMediaItem(index) }
     }
 
-    val insertIndex = player.currentMediaItemIndex + 1
+    val currentIndex = player.currentMediaItemIndex
+    val insertIndex = queueInsertionIndex(currentIndex, QUEUE_SOURCE_PLAY_NEXT)
     val shuffleEnabled = player.shuffleModeEnabled
 
-    player.addMediaItems(insertIndex, items)
+    player.addMediaItems(insertIndex, markedItems)
     player.prepare()
     if (player.playWhenReady) {
       player.play()
@@ -3750,67 +3762,33 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // Sync new items to Cast queue after current item
     if (isCasting) {
       Timber.d("CastFlow.playNext: dispatching insertItemsAfterCurrent to Cast")
-      scope.launch { castConnectionHandler?.insertItemsAfterCurrent(items) }
+      scope.launch { castConnectionHandler?.insertItemsAfterCurrent(markedItems) }
     }
 
     if (shuffleEnabled) {
-
-      val timeline = player.currentTimeline
-      if (!timeline.isEmpty) {
-        val size = timeline.windowCount
-        val currentIndex = player.currentMediaItemIndex
-
-        val newIndices = (insertIndex until (insertIndex + items.size)).toSet()
-
-        val orderAfter = mutableListOf<Int>()
-        var idx = currentIndex
-        while (true) {
-          idx = timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, true)
-          if (idx == C.INDEX_UNSET) break
-          if (idx != currentIndex) orderAfter.add(idx)
-        }
-
-        val prevList = mutableListOf<Int>()
-        var pIdx = currentIndex
-        while (true) {
-          pIdx = timeline.getPreviousWindowIndex(pIdx, Player.REPEAT_MODE_OFF, true)
-          if (pIdx == C.INDEX_UNSET) break
-          if (pIdx != currentIndex) prevList.add(pIdx)
-        }
-        prevList.reverse()
-
-        val existingOrder =
-          (prevList + orderAfter).filter { it != currentIndex && it !in newIndices }
-
-        val nextBlock = (insertIndex until (insertIndex + items.size)).toList()
-        val finalOrder = IntArray(size)
-        var pos = 0
-        finalOrder[pos++] = currentIndex
-        nextBlock.forEach { if (it in 0 until size) finalOrder[pos++] = it }
-        existingOrder.forEach { if (pos < size) finalOrder[pos++] = it }
-
-        if (pos < size) {
-          for (i in 0 until size) {
-            if (!finalOrder.contains(i)) {
-              finalOrder[pos++] = i
-              if (pos == size) break
-            }
-          }
-        }
-
-        player.setShuffleOrder(DefaultShuffleOrder(finalOrder, System.currentTimeMillis()))
-      }
+      insertIntoShuffleOrder(insertIndex, markedItems.size, afterManualQueue = false)
     }
   }
 
   fun addToQueue(items: List<MediaItem>) {
+    if (items.isEmpty()) return
     val isCasting = castConnectionHandler?.isCasting?.value == true
     Timber.d(
       "CastFlow.addToQueue: items=${items.size}, isCasting=$isCasting, playerItemCount=${player.mediaItemCount}",
     )
 
+    val markedItems = items.map { it.withQueueSource(QUEUE_SOURCE_QUEUE) }
+
+    if ((player.mediaItemCount == 0 || player.playbackState == STATE_IDLE) && !isCasting) {
+      Timber.d("CastFlow.addToQueue: empty queue, setting items directly")
+      player.setMediaItems(markedItems)
+      player.prepare()
+      player.play()
+      return
+    }
+
     if (dataStore.get(PreventDuplicateTracksInQueueKey, false)) {
-      val itemIds = items.map { it.mediaId }.toSet()
+      val itemIds = markedItems.map { it.mediaId }.toSet()
       val indicesToRemove = mutableListOf<Int>()
       val currentIndex = player.currentMediaItemIndex
 
@@ -3823,23 +3801,122 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       indicesToRemove.sortedDescending().forEach { index -> player.removeMediaItem(index) }
     }
 
-    // Suppress onTimelineChanged Cast sync — we handle it directly below
-    player.addMediaItems(items)
+    // Insert after tracks explicitly added by the listener, before the source playlist continues.
+    val insertIndex = queueInsertionIndex(player.currentMediaItemIndex, QUEUE_SOURCE_QUEUE)
+    val shuffleEnabled = player.shuffleModeEnabled
 
-    // Sync new items to end of Cast queue
-    if (isCasting) {
-      Timber.d("CastFlow.addToQueue: dispatching appendItemsToCastQueue to Cast")
-      scope.launch { castConnectionHandler?.appendItemsToCastQueue(items) }
-    }
-
-    if (player.shuffleModeEnabled) {
-      val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
-      applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
-    }
+    player.addMediaItems(insertIndex, markedItems)
     player.prepare()
     if (player.playWhenReady) {
       player.play()
     }
+
+    // Sync new items to Cast queue after current item
+    if (isCasting) {
+      Timber.d("CastFlow.addToQueue: dispatching insertItemsAfterCurrent to Cast")
+      scope.launch { castConnectionHandler?.insertItemsAfterCurrent(markedItems) }
+    }
+
+    if (shuffleEnabled) {
+      insertIntoShuffleOrder(insertIndex, markedItems.size, afterManualQueue = true)
+    }
+  }
+
+  /**
+   * Inserts newly added items at [insertIndex] into the existing shuffle order without re-shuffling
+   * already-ordered tracks. When [afterManualQueue] is true, items are placed FIFO after pending
+   * Play Next and Queue items; otherwise they are placed immediately after the current track.
+   */
+  private fun insertIntoShuffleOrder(
+    insertIndex: Int,
+    itemCount: Int,
+    afterManualQueue: Boolean,
+  ) {
+    val timeline = player.currentTimeline
+    if (timeline.isEmpty || itemCount <= 0) return
+
+    val size = timeline.windowCount
+    val currentIndex = player.currentMediaItemIndex
+    if (currentIndex == C.INDEX_UNSET || currentIndex !in 0 until size) return
+
+    val newIndices = (insertIndex until (insertIndex + itemCount)).toSet()
+
+    val orderAfter = mutableListOf<Int>()
+    var idx = currentIndex
+    while (true) {
+      idx = timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, true)
+      if (idx == C.INDEX_UNSET) break
+      if (idx != currentIndex) orderAfter.add(idx)
+    }
+
+    val prevList = mutableListOf<Int>()
+    var pIdx = currentIndex
+    while (true) {
+      pIdx = timeline.getPreviousWindowIndex(pIdx, Player.REPEAT_MODE_OFF, true)
+      if (pIdx == C.INDEX_UNSET) break
+      if (pIdx != currentIndex) prevList.add(pIdx)
+    }
+    prevList.reverse()
+
+    val previouslyPlayed = prevList.filter { it != currentIndex && it !in newIndices }
+    val upcoming = orderAfter.filter { it != currentIndex && it !in newIndices }
+    val nextBlock = (insertIndex until (insertIndex + itemCount)).toList()
+
+    val insertPosInUpcoming =
+      if (afterManualQueue) {
+        upcoming.indexOfFirst { windowIdx ->
+          val source =
+            player.getMediaItemAt(windowIdx).mediaMetadata.extras?.getString(QUEUE_SOURCE_EXTRA)
+          source != QUEUE_SOURCE_PLAY_NEXT && source != QUEUE_SOURCE_QUEUE
+        }.let { if (it == -1) upcoming.size else it }
+      } else {
+        0
+      }
+
+    val finalOrder = IntArray(size)
+    var pos = 0
+    previouslyPlayed.forEach { if (pos < size) finalOrder[pos++] = it }
+    finalOrder[pos++] = currentIndex
+    upcoming.take(insertPosInUpcoming).forEach { if (pos < size) finalOrder[pos++] = it }
+    nextBlock.forEach { if (it in 0 until size && pos < size) finalOrder[pos++] = it }
+    upcoming.drop(insertPosInUpcoming).forEach { if (pos < size) finalOrder[pos++] = it }
+
+    if (pos < size) {
+      val seen = finalOrder.take(pos).toHashSet()
+      for (i in 0 until size) {
+        if (seen.add(i)) {
+          finalOrder[pos++] = i
+          if (pos == size) break
+        }
+      }
+    }
+
+    player.setShuffleOrder(DefaultShuffleOrder(finalOrder, System.currentTimeMillis()))
+  }
+
+  private fun queueInsertionIndex(currentIndex: Int, source: String): Int {
+    if (currentIndex == C.INDEX_UNSET || currentIndex !in 0 until player.mediaItemCount) {
+      return player.mediaItemCount
+    }
+    var insertionIndex = currentIndex + 1
+    while (insertionIndex < player.mediaItemCount) {
+      val existingSource =
+        player.getMediaItemAt(insertionIndex).mediaMetadata.extras?.getString(QUEUE_SOURCE_EXTRA)
+      val shouldFollow =
+        if (source == QUEUE_SOURCE_PLAY_NEXT) existingSource == QUEUE_SOURCE_PLAY_NEXT
+        else existingSource == QUEUE_SOURCE_PLAY_NEXT || existingSource == QUEUE_SOURCE_QUEUE
+      if (!shouldFollow) break
+      insertionIndex++
+    }
+    return insertionIndex
+  }
+
+  private fun MediaItem.withQueueSource(source: String): MediaItem {
+    val extras =
+      Bundle(mediaMetadata.extras ?: Bundle()).apply { putString(QUEUE_SOURCE_EXTRA, source) }
+    return buildUpon()
+      .setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
+      .build()
   }
 
   fun toggleLibrary() {
@@ -9091,6 +9168,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   companion object {
+    const val QUEUE_SOURCE_EXTRA = "echo.music.queue_source"
+    const val QUEUE_SOURCE_QUEUE = "queue"
+    const val QUEUE_SOURCE_PLAY_NEXT = "play_next"
     /** Android Auto controllers (systemui is left out: on phones it is always connected). */
     private val AUTOMOTIVE_PACKAGES =
       setOf("com.google.android.projection.gearhead", "com.google.android.gms.car")
