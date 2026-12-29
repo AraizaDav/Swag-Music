@@ -1,5 +1,6 @@
 {
   "features": [
+    "Modern player: reduce the Add to playlist, Like, and More actions while enlarging its transport and queue controls.",
     "Library: compact grid with three playlists or albums per row and four artists per row; sections ordered playlists, albums, artists.",
     "Player: show playlist/album queue source under Now Playing, keep expressive player metadata to codec and bitrate, enlarge controls, and show whether the current song is in a playlist.",
     "Settings: toggle swipe-down dismissal of the mini player; keep it disabled by default.",
@@ -34,6 +35,7 @@
     "Launch intro: opening the app from its icon plays a short Echo logo intro with sound that fades into the app; tap or press back to skip it, and turn it off under Settings → Appearance → Launch intro. Its sound stays off while music plays or the phone is on silent"
   ],
   "bug_fixes": [
+    "Home: encode online playlist IDs in recent mosaic navigation, show retryable playlist errors, and release the loading state after a 30-second initial request timeout.",
     "Home: highlight only the active playlist in the recent mosaic when its current song also belongs to an album shown there.",
     "Downloads: clear all downloads directly through DownloadManager, limit simultaneous downloads to keep headroom for playback, and retry transient failures more reliably.",
     "App: set release version to 6.8.1 (versionCode 179).",

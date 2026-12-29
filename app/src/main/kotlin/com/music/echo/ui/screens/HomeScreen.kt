@@ -160,6 +160,7 @@ import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.SnapLayoutInfoProvider
 import echo.music.iad1tya.ui.utils.resize
+import echo.music.iad1tya.utils.onlinePlaylistRoute
 import echo.music.iad1tya.utils.rememberEnumPreference
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.CommunityPlaylistItem
@@ -175,7 +176,7 @@ private fun NavController.navigateToPlaylistItem(playlist: PlaylistItem) {
   when (val playlistId = playlist.id.removePrefix("VL")) {
     "LM" -> navigate("auto_playlist/liked")
     "SE" -> navigate("auto_playlist/downloaded")
-    else -> navigate("online_playlist/$playlistId")
+    else -> onlinePlaylistRoute(playlistId)?.let { navigate(it) }
   }
 }
 
@@ -633,9 +634,31 @@ fun HomeScreen(
         )
       is AlbumItem -> navController.navigate("album/${item.id}")
       is ArtistItem -> navController.navigate("artist/${item.id}")
-      is PlaylistItem ->
-        if (item.id.startsWith("LP")) navController.navigate("local_playlist/${item.id}")
-        else navController.navigateToPlaylistItem(item)
+      is PlaylistItem -> {
+        val localMatch =
+          recentHomeItems.filterIsInstance<Playlist>().firstOrNull {
+            (it.playlist.browseId ?: it.id) == item.id || it.id == item.id
+          }
+        if (
+          localMatch != null &&
+            (localMatch.playlist.browseId == null ||
+              localMatch.playlist.isEditable ||
+              localMatch.id.startsWith("LP") ||
+              localMatch.id.startsWith("SPOTIFY_PLAYLIST_") ||
+              localMatch.id.startsWith("generated_"))
+        ) {
+          navController.navigate("local_playlist/${localMatch.id}")
+        } else if (
+          item.isEditable ||
+            item.id.startsWith("LP") ||
+            item.id.startsWith("SPOTIFY_PLAYLIST_") ||
+            item.id.startsWith("generated_")
+        ) {
+          navController.navigate("local_playlist/${item.id}")
+        } else {
+          navController.navigateToPlaylistItem(item)
+        }
+      }
     }
   }
 

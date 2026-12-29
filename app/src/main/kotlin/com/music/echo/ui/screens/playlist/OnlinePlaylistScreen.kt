@@ -315,6 +315,36 @@ fun OnlinePlaylistScreen(
               ContainedLoadingIndicator()
             }
           }
+        } else {
+          item(key = "empty_or_error_placeholder") {
+            Box(
+              modifier = Modifier.fillParentMaxSize().padding(32.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Icon(
+                  painter = painterResource(R.drawable.playlist_play),
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(48.dp),
+                )
+                Text(
+                  text =
+                    error?.takeIf { it.isNotBlank() }
+                      ?: stringResource(R.string.empty_playlist),
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                Button(onClick = { viewModel.retry() }) {
+                  Text(stringResource(R.string.retry))
+                }
+              }
+            }
+          }
         }
       } else {
         playlist?.let { playlist ->

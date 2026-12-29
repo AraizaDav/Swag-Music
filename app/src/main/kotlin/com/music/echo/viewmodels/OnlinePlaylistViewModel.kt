@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 @HiltViewModel
 class OnlinePlaylistViewModel
@@ -75,30 +76,38 @@ constructor(
       continuation = null
       proactiveLoadJob?.cancel()
 
-      YouTube.playlist(playlistId)
-        .onSuccess { playlistPage ->
-          playlist.value = playlistPage.playlist
-          if (playlistPage.playlist.isPodcast) podcastShows.add(playlistId)
-          playlistSongs.value = applySongFilters(playlistPage.songs)
-          relatedItems.value = playlistPage.related ?: emptyList()
-          continuation = playlistPage.songsContinuation
-          _isLoading.value = false
-          if (continuation != null) {
-            startProactiveBackgroundLoading()
+      try {
+        val result = withTimeoutOrNull(INITIAL_PLAYLIST_TIMEOUT_MS) { YouTube.playlist(playlistId) }
+        if (result == null) {
+          _error.value = "Playlist request timed out. Check your connection and try again."
+          return@launch
+        }
+        result
+          .onSuccess { playlistPage ->
+            playlist.value = playlistPage.playlist
+            if (playlistPage.playlist.isPodcast) podcastShows.add(playlistId)
+            playlistSongs.value = applySongFilters(playlistPage.songs)
+            relatedItems.value = playlistPage.related ?: emptyList()
+            continuation = playlistPage.songsContinuation
+            if (continuation != null) startProactiveBackgroundLoading()
           }
-        }
-        .onFailure { throwable ->
-          _error.value =
-            throwable.message?.takeIf { it.isNotBlank() }
-              ?: throwable::class.java.simpleName
-              ?: "Failed to load playlist"
-          _isLoading.value = false
-          reportException(throwable)
-        }
+          .onFailure { throwable ->
+            _error.value =
+              throwable.message?.takeIf { it.isNotBlank() }
+                ?: throwable::class.java.simpleName
+                ?: "Failed to load playlist"
+            reportException(throwable)
+          }
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (throwable: Exception) {
+        _error.value = throwable.message?.takeIf { it.isNotBlank() } ?: "Failed to load playlist"
+        reportException(throwable)
+      } finally {
+        _isLoading.value = false
+      }
     }
-  }
-
-  /**
+  }  /**
    * Loads further pages in the background, but only up to [PROACTIVE_LOAD_LIMIT] songs: personal
    * mixes are practically endless, and loading them whole made the list (and any queue started from
    * it) grow to thousands of songs. Beyond the limit, pages load as the list is scrolled
@@ -217,6 +226,7 @@ constructor(
 
   private companion object {
     /** Songs loaded without the user scrolling; enough for typical playlists and shuffle. */
+    const val INITIAL_PLAYLIST_TIMEOUT_MS = 30_000L
     const val PROACTIVE_LOAD_LIMIT = 200
     /** Cap for [loadAllSongs], as personal mixes never run out of pages. */
     const val FULL_LOAD_LIMIT = 5000

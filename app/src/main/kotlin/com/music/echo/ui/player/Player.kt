@@ -2143,13 +2143,13 @@ fun BottomSheetPlayer(
         Spacer(modifier = Modifier.width(12.dp))
 
         if (isExpressivePlayer) {
-          val expressiveShape = if (isNothing) CircleShape else RoundedCornerShape(14.dp)
+          val expressiveShape = if (isNothing) CircleShape else RoundedCornerShape(12.dp)
           val expressiveBg =
             if (isNothing) nothingTokens.surface1 else TextBackgroundColor.copy(alpha = 0.14f)
           val expressiveFg = if (isNothing) nothingTokens.textPrimary else TextBackgroundColor
           val isLiked = currentSong?.song?.liked == true
           Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             FilledIconButton(
@@ -2161,7 +2161,7 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(48.dp)
+                Modifier.size(36.dp)
                   .then(
                     if (isNothing) Modifier.border(1.dp, nothingTokens.border, expressiveShape)
                     else Modifier,
@@ -2174,7 +2174,7 @@ fun BottomSheetPlayer(
                     else R.drawable.library_add,
                   ),
                 contentDescription = stringResource(R.string.add_to_playlist),
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(18.dp),
               )
             }
             FilledIconButton(
@@ -2191,7 +2191,7 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(48.dp)
+                Modifier.size(36.dp)
                   .then(
                     if (isNothing) {
                       Modifier.border(
@@ -2206,7 +2206,7 @@ fun BottomSheetPlayer(
             ) {
               HeartBurstIcon(
                 isLiked = isLiked,
-                iconSize = 22.dp,
+                iconSize = 18.dp,
                 unlikedColor = expressiveFg,
               )
             }
@@ -2231,7 +2231,7 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(48.dp)
+                Modifier.size(36.dp)
                   .then(
                     if (isNothing) Modifier.border(1.dp, nothingTokens.border, expressiveShape)
                     else Modifier,
@@ -2240,7 +2240,7 @@ fun BottomSheetPlayer(
               Icon(
                 painter = painterResource(R.drawable.more_horiz),
                 contentDescription = null,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(18.dp),
               )
             }
           }
@@ -3296,7 +3296,7 @@ fun BottomSheetPlayer(
             val skipIconColor = if (isNothing) nothingTokens.textPrimary else TextBackgroundColor
 
             Row(
-              horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+              horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
               verticalAlignment = Alignment.CenterVertically,
               modifier =
                 Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding),
@@ -3315,7 +3315,7 @@ fun BottomSheetPlayer(
                       if (shuffleModeEnabled) activeIconColor else inactiveIconColor,
                   ),
                 modifier =
-                  Modifier.size(48.dp)
+                  Modifier.size(54.dp)
                     .then(
                       if (isNothing) {
                         Modifier.border(
@@ -3331,7 +3331,7 @@ fun BottomSheetPlayer(
                 Icon(
                   painter = painterResource(R.drawable.shuffle),
                   contentDescription = stringResource(R.string.shuffle),
-                  modifier = Modifier.size(22.dp),
+                  modifier = Modifier.size(24.dp),
                 )
               }
 
@@ -3345,7 +3345,7 @@ fun BottomSheetPlayer(
                     contentColor = skipIconColor,
                   ),
                 modifier =
-                  Modifier.size(56.dp)
+                  Modifier.size(62.dp)
                     .then(
                       if (isNothing) Modifier.border(1.dp, nothingTokens.border, skipBtnShape)
                       else Modifier,
@@ -3354,7 +3354,7 @@ fun BottomSheetPlayer(
                 Icon(
                   painter = painterResource(R.drawable.skip_previous),
                   contentDescription = null,
-                  modifier = Modifier.size(28.dp),
+                  modifier = Modifier.size(32.dp),
                 )
               }
 
@@ -3378,7 +3378,7 @@ fun BottomSheetPlayer(
                     contentColor =
                       if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimary,
                   ),
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier.size(80.dp),
               ) {
                 Icon(
                   painter =
@@ -3386,7 +3386,7 @@ fun BottomSheetPlayer(
                       if (effectiveIsPlaying) R.drawable.pause else R.drawable.play,
                     ),
                   contentDescription = null,
-                  modifier = Modifier.size(32.dp),
+                  modifier = Modifier.size(38.dp),
                 )
               }
 
@@ -3400,7 +3400,7 @@ fun BottomSheetPlayer(
                     contentColor = skipIconColor,
                   ),
                 modifier =
-                  Modifier.size(56.dp)
+                  Modifier.size(62.dp)
                     .then(
                       if (isNothing) Modifier.border(1.dp, nothingTokens.border, skipBtnShape)
                       else Modifier,
@@ -3409,7 +3409,7 @@ fun BottomSheetPlayer(
                 Icon(
                   painter = painterResource(R.drawable.skip_next),
                   contentDescription = null,
-                  modifier = Modifier.size(28.dp),
+                  modifier = Modifier.size(32.dp),
                 )
               }
 
@@ -3425,7 +3425,7 @@ fun BottomSheetPlayer(
                     contentColor = if (repeatActive) activeIconColor else inactiveIconColor,
                   ),
                 modifier =
-                  Modifier.size(48.dp)
+                  Modifier.size(54.dp)
                     .then(
                       if (isNothing) {
                         Modifier.border(
@@ -3448,7 +3448,7 @@ fun BottomSheetPlayer(
                       },
                     ),
                   contentDescription = null,
-                  modifier = Modifier.size(22.dp),
+                  modifier = Modifier.size(24.dp),
                 )
               }
             }

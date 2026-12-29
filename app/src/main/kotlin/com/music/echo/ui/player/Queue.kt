@@ -354,7 +354,7 @@ fun Queue(
                 ),
               ),
         ) {
-          val pillShape = if (isNothing) CircleShape else RoundedCornerShape(16.dp)
+          val pillShape = if (isNothing) CircleShape else RoundedCornerShape(18.dp)
           val buttonBg =
             if (isNothing) nothingTokens.surface1 else TextBackgroundColor.copy(alpha = 0.12f)
           val activeBg =
@@ -365,7 +365,7 @@ fun Queue(
             contentAlignment = Alignment.Center,
             modifier =
               Modifier.weight(1f)
-                .height(46.dp)
+                .height(54.dp)
                 .clip(pillShape)
                 .background(buttonBg)
                 .then(
@@ -382,7 +382,7 @@ fun Queue(
                 painter = painterResource(R.drawable.queue_music),
                 contentDescription = stringResource(R.string.queue),
                 tint = fgColor,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
               )
               Text(
                 text = stringResource(R.string.queue),
@@ -396,7 +396,7 @@ fun Queue(
           Box(
             contentAlignment = Alignment.Center,
             modifier =
-              Modifier.size(46.dp)
+              Modifier.size(54.dp)
                 .clip(CircleShape)
                 .background(if (sleepTimerEnabled) activeBg else buttonBg)
                 .then(
@@ -422,7 +422,7 @@ fun Queue(
               painter = painterResource(R.drawable.bedtime),
               contentDescription = stringResource(R.string.sleep_timer),
               tint = if (sleepTimerEnabled && isNothing) NothingRed else fgColor,
-              modifier = Modifier.size(20.dp),
+              modifier = Modifier.size(22.dp),
             )
           }
 
@@ -431,7 +431,7 @@ fun Queue(
               contentAlignment = Alignment.Center,
               modifier =
                 Modifier.weight(1f)
-                  .height(46.dp)
+                  .height(54.dp)
                   .clip(pillShape)
                   .background(if (showInlineLyrics) activeBg else buttonBg)
                   .then(
@@ -455,7 +455,7 @@ fun Queue(
                   painter = painterResource(R.drawable.lyrics),
                   contentDescription = stringResource(R.string.lyrics),
                   tint = if (showInlineLyrics && isNothing) NothingRed else fgColor,
-                  modifier = Modifier.size(20.dp),
+                  modifier = Modifier.size(22.dp),
                 )
                 Text(
                   text = stringResource(R.string.lyrics),
