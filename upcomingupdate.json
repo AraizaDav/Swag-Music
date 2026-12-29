@@ -35,10 +35,11 @@
     "Launch intro: opening the app from its icon plays a short Echo logo intro with sound that fades into the app; tap or press back to skip it, and turn it off under Settings → Appearance → Launch intro. Its sound stays off while music plays or the phone is on silent"
   ],
   "bug_fixes": [
+    "Downloads: clear database isDownloaded flags immediately on Clear all downloads, reconcile stale flags against Media3's download index on startup, serialize download DB writes to avoid completion/removal races, and filter the Library Downloaded pill and Downloaded auto-playlist by live completed download state.",
     "Home: encode online playlist IDs in recent mosaic navigation, show retryable playlist errors, and release the loading state after a 30-second initial request timeout.",
     "Home: highlight only the active playlist in the recent mosaic when its current song also belongs to an album shown there.",
     "Downloads: clear all downloads directly through DownloadManager, limit simultaneous downloads to keep headroom for playback, and retry transient failures more reliably.",
-    "App: set release version to 6.8.2 (versionCode 180).",
+    "App: set release version to 6.8.3 (versionCode 181).",
     "About: remove contributor, profile, and support sections; leave only version and the free software statement.",
     "Mix: a song that still sings is left only between two of its parts, never inside a verse or a chorus, and never with a one-bar cut; with the special effects on, rap and other sung songs can end on a stunt too (echo out, backspin, rewind, tape stop, vocal hand-off)",
     "Lyrics: fix the crash on every online lyrics search in release builds, where R8 renamed the Rust metadata cleaner's model classes and narrowed a constructor signature so the JNI call failed with NoSuchMethodError; keep com.music.echo.metadata.models intact (#1119, #1128, #1140)",
