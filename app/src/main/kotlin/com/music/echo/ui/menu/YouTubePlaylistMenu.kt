@@ -449,7 +449,7 @@ fun YouTubePlaylistMenu(
                             playlist.thumbnail,
                           )
                         }
-                        playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
+                        playerConnection.playQueue(YouTubeQueue(shuffleEndpoint), shuffle = true)
                         onDismiss()
                       }
                     },

@@ -61,6 +61,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,8 @@ import echo.music.iad1tya.constants.HidePlayerThumbnailKey
 import echo.music.iad1tya.constants.PlayerBackgroundStyle
 import echo.music.iad1tya.constants.PlayerBackgroundStyleKey
 import echo.music.iad1tya.constants.PlayerHorizontalPadding
+import echo.music.iad1tya.constants.PlayerStyle
+import echo.music.iad1tya.constants.PlayerStyleKey
 import echo.music.iad1tya.constants.RotatingThumbnailKey
 import echo.music.iad1tya.constants.SwipeThumbnailKey
 import echo.music.iad1tya.constants.ThumbnailCornerRadius
@@ -546,7 +549,34 @@ private fun ThumbnailHeader(
       }
     }
   } else {
-    Spacer(modifier = Modifier.height(48.dp))
+    val playerStylePref by rememberPreference(PlayerStyleKey, "")
+    val isExpressivePlayer = playerStylePref == PlayerStyle.EXPRESSIVE.name
+    if (isExpressivePlayer) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 8.dp),
+      ) {
+        Text(
+          text = stringResource(R.string.now_playing),
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = textColor,
+        )
+        val subtitle = queueTitle?.takeIf { it.isNotBlank() } ?: albumTitle?.takeIf { it.isNotBlank() }
+        if (subtitle != null) {
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = textColor.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    } else {
+      Spacer(modifier = Modifier.height(48.dp))
+    }
   }
 }
 

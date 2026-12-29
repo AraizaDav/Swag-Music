@@ -135,7 +135,6 @@ import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleStartRadi
 import echo.music.iad1tya.constants.PauseListenHistoryKey
 import echo.music.iad1tya.constants.PauseOnMute
 import echo.music.iad1tya.constants.PersistentQueueKey
-import echo.music.iad1tya.constants.PersistentShuffleAcrossQueuesKey
 import echo.music.iad1tya.constants.PlayerVolumeKey
 import echo.music.iad1tya.constants.ScreenOffVolumeKeyControlsKey
 import echo.music.iad1tya.constants.PreferExtensionAudioKey
@@ -144,7 +143,6 @@ import echo.music.iad1tya.constants.PreloadLyricsEnabledKey
 import echo.music.iad1tya.constants.PreloadNextSongEnabledKey
 import echo.music.iad1tya.constants.PreloadNextSongLimitKey
 import echo.music.iad1tya.constants.PreventDuplicateTracksInQueueKey
-import echo.music.iad1tya.constants.RememberShuffleAndRepeatKey
 import echo.music.iad1tya.constants.RepeatModeKey
 import echo.music.iad1tya.constants.ResumeOnBluetoothConnectKey
 import echo.music.iad1tya.constants.ShowLyricsKey
@@ -1667,10 +1665,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         .collect { screenOffVolumeKeyController?.setUserEnabled(it) }
     }
     player.repeatMode = initialPrefs?.get(RepeatModeKey) ?: REPEAT_MODE_OFF
-
-    if (initialPrefs?.get(RememberShuffleAndRepeatKey) ?: true) {
-      player.shuffleModeEnabled = initialPrefs?.get(ShuffleModeKey) ?: false
-    }
+    player.shuffleModeEnabled = initialPrefs?.get(ShuffleModeKey) ?: false
 
     val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
     val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
@@ -3198,6 +3193,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     queue: Queue,
     playWhenReady: Boolean = true,
     restoredShuffledIndices: List<Int>? = null,
+    shuffle: Boolean? = null,
   ): Job {
     if (!scope.isActive) scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
@@ -3205,7 +3201,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       Timber.tag(TAG).w("playQueue called before player initialization, queuing request")
       return scope.launch {
         playerInitialized.first { it }
-        playQueue(queue, playWhenReady, restoredShuffledIndices).join()
+        playQueue(queue, playWhenReady, restoredShuffledIndices, shuffle).join()
       }
     }
 
@@ -3217,9 +3213,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // Songs picked to follow the previous queue: kept, one of them landed right after a song
     // just searched for, before its own radio.
     automixItems.value = emptyList()
-    val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
-    val previousShuffleEnabled = player.shuffleModeEnabled
-    if (!persistShuffleAcrossQueues) {
+    val isAlbumQueue = queue is echo.music.iad1tya.playback.queues.LocalAlbumRadio ||
+        queue is echo.music.iad1tya.playback.queues.YouTubeAlbumRadio ||
+        queue.sourceKey?.startsWith("album:") == true ||
+        queue.sourceKey?.startsWith("yt-album:") == true
+
+    if (shuffle != null) {
+      player.shuffleModeEnabled = shuffle
+    } else if (isAlbumQueue) {
       player.shuffleModeEnabled = false
     }
 
@@ -4965,9 +4966,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       applyShuffleOrder(currentIndex, totalCount, shufflePlaylistFirst)
     }
 
-    if (dataStore.get(RememberShuffleAndRepeatKey, true)) {
-      scope.launch { dataStore.edit { settings -> settings[ShuffleModeKey] = shuffleModeEnabled } }
-    }
+    scope.launch { dataStore.edit { settings -> settings[ShuffleModeKey] = shuffleModeEnabled } }
 
     if (dataStore.get(PersistentQueueKey, true)) {
       saveQueueToDisk()

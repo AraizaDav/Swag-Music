@@ -404,6 +404,7 @@ fun PlaylistMenu(
                           sourceKey = "local-playlist:${playlist.playlist.id}",
                           items = songs.shuffled().map(Song::toMediaItem),
                         ),
+                        shuffle = true,
                       )
                       onDismiss()
                     }

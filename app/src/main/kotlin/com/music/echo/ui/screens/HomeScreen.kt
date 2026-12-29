@@ -461,6 +461,8 @@ fun HomeScreen(
 
   val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+  val queueSourceKey by playerConnection.queueSourceKey.collectAsState()
+  val queueTitle by playerConnection.queueTitle.collectAsState()
 
   val quickPicks by viewModel.quickPicks.collectAsState()
   val aiRecommendedPlaylist by viewModel.aiRecommendedPlaylist.collectAsState()
@@ -1014,13 +1016,25 @@ fun HomeScreen(
                       modifier = Modifier.fillMaxWidth(),
                     ) {
                       rowItems.forEach { item ->
-                        val isActive =
-                          item !is AlbumItem && item.id == mediaMetadata?.id
+                        val isActive = when (item) {
+                          is AlbumItem ->
+                            item.browseId == mediaMetadata?.album?.id ||
+                              item.id == mediaMetadata?.album?.id ||
+                              queueSourceKey == "album:${item.id}" ||
+                              queueSourceKey == "yt-album:${item.playlistId}"
+                          is PlaylistItem ->
+                            queueSourceKey == "local-playlist:${item.id}" ||
+                              queueSourceKey == "auto-playlist:${item.id}" ||
+                              queueSourceKey == "yt-playlist:${item.id}" ||
+                              (item.id == "LM" && queueSourceKey == "auto-playlist:liked") ||
+                              (queueTitle != null && queueTitle == item.title)
+                          else -> item.id == mediaMetadata?.id
+                        }
                         HomeShortcutTile(
                           item = item,
                           isPinned = false,
                           isActive = isActive,
-                          isPlaying = isPlaying && item !is AlbumItem,
+                          isPlaying = isPlaying && isActive,
                           modifier =
                             Modifier.weight(1f)
                               .clip(RoundedCornerShape(14.dp))

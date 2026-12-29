@@ -147,6 +147,7 @@ fun ArtistMenu(
                             title = artist.artist.name,
                             items = songs,
                           ),
+                          shuffle = true,
                         )
                       }
                       onDismiss()

@@ -1012,12 +1012,6 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "settings/player",
     ),
     SearchableSetting(
-      stringResource(R.string.persistent_shuffle_title),
-      stringResource(R.string.persistent_shuffle_title_desc),
-      "Player and audio",
-      "settings/player",
-    ),
-    SearchableSetting(
       stringResource(R.string.player),
       stringResource(R.string.player_desc),
       "Player and audio",
@@ -1125,12 +1119,6 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       stringResource(R.string.randomize_home_order_desc),
       "Content",
       "settings/content",
-    ),
-    SearchableSetting(
-      stringResource(R.string.remember_shuffle_and_repeat),
-      stringResource(R.string.remember_shuffle_and_repeat_desc),
-      "Player and audio",
-      "settings/player",
     ),
     SearchableSetting(
       stringResource(R.string.reset),
@@ -1251,12 +1239,6 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       stringResource(R.string.show_uploaded_playlist_desc),
       "Appearance › Home & library",
       "settings/appearance/section/library",
-    ),
-    SearchableSetting(
-      stringResource(R.string.shuffle_playlist_first),
-      stringResource(R.string.shuffle_playlist_first_desc),
-      "Player and audio",
-      "settings/player",
     ),
     SearchableSetting(
       stringResource(R.string.skip_silence),
@@ -1766,12 +1748,6 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     ),
     SearchableSetting(
       stringResource(R.string.google_cast_description),
-      null,
-      "Player and audio",
-      "settings/player",
-    ),
-    SearchableSetting(
-      stringResource(R.string.persistent_shuffle_desc),
       null,
       "Player and audio",
       "settings/player",

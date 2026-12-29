@@ -316,7 +316,7 @@ fun YouTubeAlbumMenu(
                         albumItem.title,
                         albumItem.thumbnail,
                       )
-                      playerConnection.playQueue(YouTubeAlbumRadio(albumItem.playlistId))
+                      playerConnection.playQueue(YouTubeAlbumRadio(albumItem.playlistId), shuffle = true)
                       onDismiss()
                     }
                   }

@@ -357,6 +357,7 @@ fun AlbumMenu(
                           items = songs.shuffled().map(Song::toMediaItem),
                           sourceKey = "album:${album.album.id}",
                         ),
+                        shuffle = true,
                       )
                       onDismiss()
                     }

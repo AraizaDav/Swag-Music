@@ -581,6 +581,7 @@ private fun CachePlaylistHeader(
               title = context.getString(R.string.cached_playlist),
               items = songs.shuffled().map { it.toMediaItem() },
             ),
+            shuffle = true,
           )
         },
         modifier = Modifier.weight(1f).height(48.dp),

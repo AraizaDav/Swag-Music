@@ -251,7 +251,7 @@ fun SpotifyPlaylistDetailScreen(
                     tracks = shuffled,
                     startIndex = 0,
                     onQueueReady = { queue ->
-                      playerConnection?.playQueue(queue)
+                      playerConnection?.playQueue(queue, shuffle = true)
                     },
                     onError = {
                       coroutineScope.launch {

@@ -507,6 +507,12 @@ enum class PlayerButtonsStyle {
   TERTIARY,
 }
 
+enum class PlayerStyle {
+  DEFAULT,
+  APPLE_MUSIC,
+  EXPRESSIVE,
+}
+
 enum class PlayerBackgroundStyle {
   DEFAULT,
   GRADIENT,
@@ -521,6 +527,7 @@ val TopSize = stringPreferencesKey("topSize")
 val HistoryDuration = floatPreferencesKey("historyDuration")
 
 val PlayerButtonsStyleKey = stringPreferencesKey("player_buttons_style")
+val PlayerStyleKey = stringPreferencesKey("playerStyle")
 val PlayerBackgroundStyleKey = stringPreferencesKey("playerBackgroundStyle")
 val MiniPlayerBackgroundStyleKey = stringPreferencesKey("miniPlayerBackgroundStyle")
 val ShowLyricsKey = booleanPreferencesKey("showLyrics")

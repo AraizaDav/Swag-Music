@@ -55,17 +55,14 @@ import echo.music.iad1tya.constants.HistoryDuration
 import echo.music.iad1tya.constants.KeepScreenOn
 import echo.music.iad1tya.constants.PauseOnMute
 import echo.music.iad1tya.constants.PersistentQueueKey
-import echo.music.iad1tya.constants.PersistentShuffleAcrossQueuesKey
 import echo.music.iad1tya.constants.PreloadLyricsEnabledKey
 import echo.music.iad1tya.constants.PreloadNextSongEnabledKey
 import echo.music.iad1tya.constants.PreloadNextSongLimitKey
 import echo.music.iad1tya.constants.PreventDuplicateTracksInQueueKey
-import echo.music.iad1tya.constants.RememberShuffleAndRepeatKey
 import echo.music.iad1tya.constants.ResumeOnBluetoothConnectKey
 import echo.music.iad1tya.constants.ScreenOffVolumeKeyControlsKey
 import echo.music.iad1tya.constants.SeekExtraSeconds
 import echo.music.iad1tya.constants.ShowBestPartKey
-import echo.music.iad1tya.constants.ShufflePlaylistFirstKey
 import echo.music.iad1tya.constants.SimilarContent
 import echo.music.iad1tya.constants.SkipSilenceInstantKey
 import echo.music.iad1tya.constants.SkipSilenceKey
@@ -185,12 +182,6 @@ fun PlayerSettings(
     rememberPreference(key = SimilarContent, defaultValue = true)
   val (autoSkipNextOnError, onAutoSkipNextOnErrorChange) =
     rememberPreference(AutoSkipNextOnErrorKey, defaultValue = false)
-  val (persistentShuffleAcrossQueues, onPersistentShuffleAcrossQueuesChange) =
-    rememberPreference(PersistentShuffleAcrossQueuesKey, defaultValue = false)
-  val (rememberShuffleAndRepeat, onRememberShuffleAndRepeatChange) =
-    rememberPreference(RememberShuffleAndRepeatKey, defaultValue = true)
-  val (shufflePlaylistFirst, onShufflePlaylistFirstChange) =
-    rememberPreference(ShufflePlaylistFirstKey, defaultValue = false)
   val (preventDuplicateTracksInQueue, onPreventDuplicateTracksInQueueChange) =
     rememberPreference(PreventDuplicateTracksInQueueKey, defaultValue = false)
   val (stopMusicOnTaskClear, onStopMusicOnTaskClearChange) =
@@ -1094,76 +1085,6 @@ fun PlayerSettings(
               )
             },
             onClick = { similarContentEnabledChange(!similarContentEnabled) },
-          ),
-          Material3SettingsItem(
-            isHighlighted = (highlightKey == stringResource(R.string.persistent_shuffle_title)),
-            icon = painterResource(R.drawable.shuffle),
-            title = { Text(stringResource(R.string.persistent_shuffle_title)) },
-            description = { Text(stringResource(R.string.persistent_shuffle_desc)) },
-            trailingContent = {
-              EchoSwitch(
-                checked = persistentShuffleAcrossQueues,
-                onCheckedChange = onPersistentShuffleAcrossQueuesChange,
-                thumbContent = {
-                  Icon(
-                    painter =
-                      painterResource(
-                        id =
-                          if (persistentShuffleAcrossQueues) R.drawable.check else R.drawable.close,
-                      ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                  )
-                },
-              )
-            },
-            onClick = { onPersistentShuffleAcrossQueuesChange(!persistentShuffleAcrossQueues) },
-          ),
-          Material3SettingsItem(
-            isHighlighted = (highlightKey == stringResource(R.string.remember_shuffle_and_repeat)),
-            icon = painterResource(R.drawable.shuffle),
-            title = { Text(stringResource(R.string.remember_shuffle_and_repeat)) },
-            description = { Text(stringResource(R.string.remember_shuffle_and_repeat_desc)) },
-            trailingContent = {
-              EchoSwitch(
-                checked = rememberShuffleAndRepeat,
-                onCheckedChange = onRememberShuffleAndRepeatChange,
-                thumbContent = {
-                  Icon(
-                    painter =
-                      painterResource(
-                        id = if (rememberShuffleAndRepeat) R.drawable.check else R.drawable.close,
-                      ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                  )
-                },
-              )
-            },
-            onClick = { onRememberShuffleAndRepeatChange(!rememberShuffleAndRepeat) },
-          ),
-          Material3SettingsItem(
-            isHighlighted = (highlightKey == stringResource(R.string.shuffle_playlist_first)),
-            icon = painterResource(R.drawable.shuffle),
-            title = { Text(stringResource(R.string.shuffle_playlist_first)) },
-            description = { Text(stringResource(R.string.shuffle_playlist_first_desc)) },
-            trailingContent = {
-              EchoSwitch(
-                checked = shufflePlaylistFirst,
-                onCheckedChange = onShufflePlaylistFirstChange,
-                thumbContent = {
-                  Icon(
-                    painter =
-                      painterResource(
-                        id = if (shufflePlaylistFirst) R.drawable.check else R.drawable.close,
-                      ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                  )
-                },
-              )
-            },
-            onClick = { onShufflePlaylistFirstChange(!shufflePlaylistFirst) },
           ),
           Material3SettingsItem(
             isHighlighted =

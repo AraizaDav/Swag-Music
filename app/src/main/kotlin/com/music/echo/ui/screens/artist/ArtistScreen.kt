@@ -622,7 +622,7 @@ fun ArtistScreen(
                             text = stringResource(R.string.shuffle),
                             iconRes = R.drawable.shuffle,
                             onClick = {
-                              playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
+                              playerConnection.playQueue(YouTubeQueue(shuffleEndpoint), shuffle = true)
                             },
                             primary = true,
                             modifier = Modifier.weight(1f),
@@ -734,7 +734,7 @@ fun ArtistScreen(
                           ToggleButton(
                             checked = false,
                             onCheckedChange = {
-                              playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
+                              playerConnection.playQueue(YouTubeQueue(shuffleEndpoint), shuffle = true)
                             },
                             modifier =
                               Modifier.weight(1f).height(52.dp).semantics { role = Role.Button },

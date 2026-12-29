@@ -648,6 +648,7 @@ fun AlbumScreen(
                     playerConnection.service.getAutomix(playlistId)
                     playerConnection.playQueue(
                       LocalAlbumRadio(albumWithSongs.copy(songs = albumWithSongs.songs.shuffled())),
+                      shuffle = true,
                     )
                   },
                   shape = CircleShape,

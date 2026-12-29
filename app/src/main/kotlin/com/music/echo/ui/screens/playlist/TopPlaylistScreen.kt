@@ -579,6 +579,7 @@ private fun TopPlaylistHeader(
                 title = name,
                 items = songs.shuffled().map { it.toMediaItem() },
               ),
+              shuffle = true,
             )
           },
           shape = if (isNothing) CircleShape else ButtonDefaults.shape,

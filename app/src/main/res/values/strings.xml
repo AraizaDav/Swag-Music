@@ -1041,4 +1041,7 @@
     <string name="theme_mode_cyberpunk_light">Cyberpunk Light</string>
     <string name="theme_mode_cyberpunk_desc">Neon-noir HUD with chamfered geometry, cyan and magenta accents, and terminal typography</string>
     <string name="bit_perfect_desc">Bit-Perfect, %1$d-bit, %2$s, UAC%3$d</string>
+    <string name="player_style">Player style</string>
+    <string name="player_style_default">Default</string>
+    <string name="player_style_expressive">Modern</string>
 </resources>

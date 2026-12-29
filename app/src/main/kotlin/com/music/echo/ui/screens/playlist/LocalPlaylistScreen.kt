@@ -1368,6 +1368,7 @@ fun LocalPlaylistHeader(
               sourceKey = "local-playlist:${playlist.playlist.id}",
               items = songs.shuffled().map { it.song.toMediaItem() },
             ),
+            shuffle = true,
           )
         },
         modifier = Modifier.weight(1f).height(48.dp),

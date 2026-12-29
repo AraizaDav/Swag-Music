@@ -169,7 +169,7 @@ fun UpdateSettings(
               }
             },
             onClick = {
-              context.safeOpenUri("https://echomusic.fun")
+              context.safeOpenUri("https://github.com/$SWAG_MUSIC_REPOSITORY/releases")
             },
           ),
         ),

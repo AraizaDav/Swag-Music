@@ -208,6 +208,7 @@ class PlayerConnection(
       .stateIn(scope, SharingStarted.Lazily, 0L)
 
   val queueTitle = MutableStateFlow<String?>(null)
+  val queueSourceKey = MutableStateFlow<String?>(null)
   val queueWindows = MutableStateFlow<List<Timeline.Window>>(emptyList())
   val currentMediaItemIndex = MutableStateFlow(-1)
   val currentWindowIndex = MutableStateFlow(-1)
@@ -287,6 +288,7 @@ class PlayerConnection(
     playWhenReady.value = newPlayer.playWhenReady
     mediaMetadata.value = newPlayer.currentMetadata
     queueTitle.value = service.queueTitle
+    queueSourceKey.value = service.activeQueue.value.sourceKey
     queueWindows.value = newPlayer.getQueueWindows()
     currentWindowIndex.value = newPlayer.getCurrentQueueIndex()
     currentMediaItemIndex.value = newPlayer.currentMediaItemIndex
@@ -298,12 +300,12 @@ class PlayerConnection(
     startSponsorBlockPolling()
   }
 
-  fun playQueue(queue: Queue) {
+  fun playQueue(queue: Queue, playWhenReady: Boolean = true, shuffle: Boolean? = null) {
     if (!playerReadinessFlow.value) {
       Timber.tag(TAG).w("playQueue called before player ready; delegating to service")
     }
     try {
-      service.playQueue(queue)
+      service.playQueue(queue, playWhenReady = playWhenReady, shuffle = shuffle)
     } catch (e: Exception) {
       Timber.tag(TAG).e(e, "Error in playQueue")
       throw e
@@ -650,6 +652,7 @@ class PlayerConnection(
     mediaMetadata.value = player.currentMediaItem?.metadata ?: player.currentMetadata
     queueWindows.value = player.getQueueWindows()
     queueTitle.value = service.queueTitle
+    queueSourceKey.value = service.activeQueue.value.sourceKey
     currentMediaItemIndex.value = player.currentMediaItemIndex
     currentWindowIndex.value = player.getCurrentQueueIndex()
     updateCanSkipPreviousAndNext()

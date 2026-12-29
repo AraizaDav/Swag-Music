@@ -780,23 +780,25 @@ constructor(
           .take(4)
           .map { artist ->
             async(Dispatchers.IO) {
-              val items = mutableListOf<YTItem>()
-              YouTube.artist(artist.id).onSuccess { page ->
-                page.sections.takeLast(3).forEach { section -> items += section.items }
+              withTimeoutOrNull(8000) {
+                val items = mutableListOf<YTItem>()
+                YouTube.artist(artist.id).onSuccess { page ->
+                  page.sections.takeLast(3).forEach { section -> items += section.items }
+                }
+                SimilarRecommendation(
+                  title = artist,
+                  items =
+                    items
+                      .distinctBy { item -> item.id }
+                      .filterExplicit(hideExplicit)
+                      .filterVideoSongs(hideVideoSongs)
+                      .shuffled()
+                      .take(12)
+                      .ifEmpty {
+                        return@withTimeoutOrNull null
+                      },
+                )
               }
-              SimilarRecommendation(
-                title = artist,
-                items =
-                  items
-                    .distinctBy { item -> item.id }
-                    .filterExplicit(hideExplicit)
-                    .filterVideoSongs(hideVideoSongs)
-                    .shuffled()
-                    .take(12)
-                    .ifEmpty {
-                      return@async null
-                    },
-              )
             }
           }
 
@@ -809,25 +811,27 @@ constructor(
           .take(3)
           .map { song ->
             async(Dispatchers.IO) {
-              val endpoint =
-                YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
-                  ?: return@async null
-              val page = YouTube.related(endpoint).getOrNull() ?: return@async null
-              SimilarRecommendation(
-                title = song,
-                items =
-                  (page.songs.shuffled().take(10) +
-                      page.albums.shuffled().take(5) +
-                      page.artists.shuffled().take(3) +
-                      page.playlists.shuffled().take(3))
-                    .distinctBy { it.id }
-                    .filterExplicit(hideExplicit)
-                    .filterVideoSongs(hideVideoSongs)
-                    .shuffled()
-                    .ifEmpty {
-                      return@async null
-                    },
-              )
+              withTimeoutOrNull(8000) {
+                val endpoint =
+                  YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
+                    ?: return@withTimeoutOrNull null
+                val page = YouTube.related(endpoint).getOrNull() ?: return@withTimeoutOrNull null
+                SimilarRecommendation(
+                  title = song,
+                  items =
+                    (page.songs.shuffled().take(10) +
+                        page.albums.shuffled().take(5) +
+                        page.artists.shuffled().take(3) +
+                        page.playlists.shuffled().take(3))
+                      .distinctBy { it.id }
+                      .filterExplicit(hideExplicit)
+                      .filterVideoSongs(hideVideoSongs)
+                      .shuffled()
+                      .ifEmpty {
+                        return@withTimeoutOrNull null
+                      },
+                )
+              }
             }
           }
 
@@ -840,26 +844,28 @@ constructor(
           .take(2)
           .map { album ->
             async(Dispatchers.IO) {
-              val items = mutableListOf<YTItem>()
-              YouTube.album(album.id).onSuccess { page -> page.otherVersions.let { items += it } }
-              album.artists.firstOrNull()?.id?.let { artistId ->
-                YouTube.artist(artistId).onSuccess { page ->
-                  page.sections.lastOrNull()?.items?.let { items += it }
+              withTimeoutOrNull(8000) {
+                val items = mutableListOf<YTItem>()
+                YouTube.album(album.id).onSuccess { page -> page.otherVersions.let { items += it } }
+                album.artists.firstOrNull()?.id?.let { artistId ->
+                  YouTube.artist(artistId).onSuccess { page ->
+                    page.sections.lastOrNull()?.items?.let { items += it }
+                  }
                 }
+                SimilarRecommendation(
+                  title = album,
+                  items =
+                    items
+                      .distinctBy { it.id }
+                      .filterExplicit(hideExplicit)
+                      .filterVideoSongs(hideVideoSongs)
+                      .shuffled()
+                      .take(10)
+                      .ifEmpty {
+                        return@withTimeoutOrNull null
+                      },
+                )
               }
-              SimilarRecommendation(
-                title = album,
-                items =
-                  items
-                    .distinctBy { it.id }
-                    .filterExplicit(hideExplicit)
-                    .filterVideoSongs(hideVideoSongs)
-                    .shuffled()
-                    .take(10)
-                    .ifEmpty {
-                      return@async null
-                    },
-              )
             }
           }
 
@@ -940,9 +946,16 @@ constructor(
     val hasCachedHome = homePage.value != null
     isLoading.value = !hasCachedHome
     try {
-      loadLocalDataPhase(refreshRecommendations)
-      if (refreshFeed || !hasCachedHome) {
-        loadNetworkDataPhase(accountKey)
+      coroutineScope {
+        val localJob = async(Dispatchers.IO) { loadLocalDataPhase(refreshRecommendations) }
+        val networkJob =
+          if (refreshFeed || !hasCachedHome) {
+            async(Dispatchers.IO) { loadNetworkDataPhase(accountKey) }
+          } else {
+            null
+          }
+        localJob.await()
+        networkJob?.await()
       }
     } finally {
       isLoading.value = false
@@ -1089,56 +1102,58 @@ constructor(
       .onFailure { reportException(it) }
 
     if (YouTube.cookie != cookie) return
-    // The songs of the account's playlists only feed the featured carousel: with it off they
-    // are not downloaded. Turning it on loads them (see the observer in init).
+    // The songs of the account's playlists only feed the featured carousel: populate them in the
+    // background so Home refresh completes without waiting for every playlist page.
     if (!context.dataStore.get(ShowHomeHeroCarouselKey, true)) return
     val playlists = accountPlaylists.value.orEmpty()
-    val semaphore = Semaphore(3)
-    val songs = coroutineScope {
-      val library = async {
-        val result =
-          withTimeoutOrNull(15000) {
-              YouTube.library("FEmusic_liked_videos")
-                .completed()
-                .getOrNull()
-                ?.items
-                .orEmpty()
-                .filterIsInstance<SongItem>()
-            }
-            .orEmpty()
-        addCarouselAccountSongs(cookie, result)
-        result
-      }
-      val playlistSongs =
-        (listOf("LM") + playlists.map { it.id })
-          .distinct()
-          .filterNot { it == "SE" || (hideYoutubeShorts && it.startsWith("SS")) }
-          .map { id ->
-            async {
-              semaphore.withPermit {
-                var firstSongs = emptyList<SongItem>()
-                withTimeoutOrNull(15000) {
-                  val page = YouTube.playlist(id)
-                  firstSongs = page.getOrNull()?.songs.orEmpty()
-                  addCarouselAccountSongs(cookie, firstSongs)
-                  val allSongs = page.completed().getOrNull()?.songs ?: firstSongs
-                  addCarouselAccountSongs(cookie, allSongs)
-                  allSongs
-                } ?: firstSongs
+    viewModelScope.launch(Dispatchers.IO) {
+      val semaphore = Semaphore(3)
+      val songs = coroutineScope {
+        val library = async {
+          val result =
+            withTimeoutOrNull(15000) {
+                YouTube.library("FEmusic_liked_videos")
+                  .completed()
+                  .getOrNull()
+                  ?.items
+                  .orEmpty()
+                  .filterIsInstance<SongItem>()
+              }
+              .orEmpty()
+          addCarouselAccountSongs(cookie, result)
+          result
+        }
+        val playlistSongs =
+          (listOf("LM") + playlists.map { it.id })
+            .distinct()
+            .filterNot { it == "SE" || (hideYoutubeShorts && it.startsWith("SS")) }
+            .map { id ->
+              async {
+                semaphore.withPermit {
+                  var firstSongs = emptyList<SongItem>()
+                  withTimeoutOrNull(15000) {
+                    val page = YouTube.playlist(id)
+                    firstSongs = page.getOrNull()?.songs.orEmpty()
+                    addCarouselAccountSongs(cookie, firstSongs)
+                    val allSongs = page.completed().getOrNull()?.songs ?: firstSongs
+                    addCarouselAccountSongs(cookie, allSongs)
+                    allSongs
+                  } ?: firstSongs
+                }
               }
             }
-          }
-          .awaitAll()
-      library.await() + playlistSongs.flatten()
-    }
-    if (YouTube.cookie == cookie) {
-      carouselAccountSongs.update { current -> (current + songs).distinctBy { it.id } }
-      if (
-        carouselRadioSongs.value.isEmpty() &&
-          songs.isNotEmpty() &&
-          context.dataStore.get(ShowHomeHeroCarouselKey, true)
-      ) {
-        loadCarouselRadioSongs()
+            .awaitAll()
+        library.await() + playlistSongs.flatten()
+      }
+      if (YouTube.cookie == cookie) {
+        carouselAccountSongs.update { current -> (current + songs).distinctBy { it.id } }
+        if (
+          carouselRadioSongs.value.isEmpty() &&
+            songs.isNotEmpty() &&
+            context.dataStore.get(ShowHomeHeroCarouselKey, true)
+        ) {
+          loadCarouselRadioSongs()
+        }
       }
     }
   }
@@ -1198,12 +1213,20 @@ constructor(
     viewModelScope.launch(Dispatchers.IO) {
       try {
         isRefreshing.value = true
-        // load() rebuilds the main Home; a selected chip keeps showing its own page.
         val chip = selectedChip.value
-        load(refreshFeed = true, refreshRecommendations = true)
-        if (chip != null) {
-          previousHomePage.value = homePage.value
-          loadChip(chip)
+        coroutineScope {
+          val mainJob = async { load(refreshFeed = true, refreshRecommendations = true) }
+          val chipJob =
+            if (chip != null) {
+              async {
+                previousHomePage.value = homePage.value
+                loadChip(chip)
+              }
+            } else {
+              null
+            }
+          mainJob.await()
+          chipJob?.await()
         }
       } finally {
         isRefreshing.value = false

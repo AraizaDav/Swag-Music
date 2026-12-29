@@ -1155,6 +1155,7 @@ private fun OnlinePlaylistHeader(
                   initialSongs = songs.shuffled(),
                   initialContinuation = continuation,
                 ),
+                shuffle = true,
               )
             }
           },

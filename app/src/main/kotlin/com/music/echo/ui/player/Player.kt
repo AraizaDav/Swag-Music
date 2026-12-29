@@ -204,6 +204,8 @@ import echo.music.iad1tya.constants.PlayerBackgroundStyleKey
 import echo.music.iad1tya.constants.PlayerButtonsStyle
 import echo.music.iad1tya.constants.PlayerButtonsStyleKey
 import echo.music.iad1tya.constants.PlayerHorizontalPadding
+import echo.music.iad1tya.constants.PlayerStyle
+import echo.music.iad1tya.constants.PlayerStyleKey
 import echo.music.iad1tya.constants.QueuePeekHeight
 import echo.music.iad1tya.constants.ShowBestPartKey
 import echo.music.iad1tya.constants.ShowLyricsOnPlayerKey
@@ -220,7 +222,9 @@ import echo.music.iad1tya.echomusic.isBuds
 import echo.music.iad1tya.echomusic.isSpeaker
 import echo.music.iad1tya.extensions.SwipeGesture
 import echo.music.iad1tya.extensions.togglePlayPause
+import echo.music.iad1tya.extensions.toggleRepeatMode
 import echo.music.iad1tya.models.MediaMetadata
+import echo.music.iad1tya.ui.menu.AddToPlaylistDialog
 import echo.music.iad1tya.playback.BestParts
 import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.audio.bluetooth.BluetoothAudioTracker
@@ -328,6 +332,8 @@ fun BottomSheetPlayer(
 
   val (useNewPlayerDesign, onUseNewPlayerDesignChange) =
     rememberPreference(UseNewPlayerDesignKey, defaultValue = true)
+  val (playerStylePref) = rememberPreference(PlayerStyleKey, defaultValue = "")
+  val isExpressivePlayer = playerStylePref == PlayerStyle.EXPRESSIVE.name
   val (musicFlowEnabled) = rememberPreference(MusicFlowEnabledKey, defaultValue = true)
   val showCodecOnPlayer by
     rememberPreference(echo.music.iad1tya.constants.ShowCodecOnPlayerKey, false)
@@ -551,6 +557,8 @@ fun BottomSheetPlayer(
   val currentSong by playerConnection.currentSong.collectAsState(initial = null)
   val automix by playerConnection.service.automixItems.collectAsState()
   val repeatMode by playerConnection.repeatMode.collectAsState()
+  val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+  var showAddToPlaylistDialog by rememberSaveable { mutableStateOf(false) }
   val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
   val canSkipNext by playerConnection.canSkipNext.collectAsState()
   val isMuted by playerConnection.isMuted.collectAsState()
@@ -1064,6 +1072,17 @@ fun BottomSheetPlayer(
   }
 
   var showSleepTimerDialog by remember { mutableStateOf(false) }
+  mediaMetadata?.let { meta ->
+    AddToPlaylistDialog(
+      isVisible = showAddToPlaylistDialog,
+      initialSongIds = listOf(meta.id),
+      onGetSong = {
+        database.transaction { insert(meta) }
+        listOf(meta.id)
+      },
+      onDismiss = { showAddToPlaylistDialog = false },
+    )
+  }
 
   var sleepTimerValue by remember { mutableFloatStateOf(30f) }
   if (showSleepTimerDialog) {
@@ -1802,7 +1821,7 @@ fun BottomSheetPlayer(
           label = "playPauseRoundness",
         )
 
-      if (!showInlineLyrics) {
+      if (!showInlineLyrics && !isExpressivePlayer) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2113,7 +2132,105 @@ fun BottomSheetPlayer(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        if (useNewPlayerDesign) {
+        if (isExpressivePlayer) {
+          val expressiveShape = if (isNothing) CircleShape else RoundedCornerShape(14.dp)
+          val expressiveBg =
+            if (isNothing) nothingTokens.surface1 else TextBackgroundColor.copy(alpha = 0.14f)
+          val expressiveFg = if (isNothing) nothingTokens.textPrimary else TextBackgroundColor
+          val isLiked = currentSong?.song?.liked == true
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            FilledIconButton(
+              onClick = { showAddToPlaylistDialog = true },
+              shape = expressiveShape,
+              colors =
+                IconButtonDefaults.filledIconButtonColors(
+                  containerColor = expressiveBg,
+                  contentColor = expressiveFg,
+                ),
+              modifier =
+                Modifier.size(42.dp)
+                  .then(
+                    if (isNothing) Modifier.border(1.dp, nothingTokens.border, expressiveShape)
+                    else Modifier,
+                  ),
+            ) {
+              Icon(
+                painter = painterResource(R.drawable.playlist_add),
+                contentDescription = stringResource(R.string.add_to_playlist),
+                modifier = Modifier.size(22.dp),
+              )
+            }
+            FilledIconButton(
+              onClick = playerConnection::toggleLike,
+              shape = expressiveShape,
+              colors =
+                IconButtonDefaults.filledIconButtonColors(
+                  containerColor =
+                    if (isLiked) {
+                      if (isNothing) nothingTokens.surface2 else Color(0xFFE57373).copy(alpha = 0.25f)
+                    } else {
+                      expressiveBg
+                    },
+                  contentColor = expressiveFg,
+                ),
+              modifier =
+                Modifier.size(42.dp)
+                  .then(
+                    if (isNothing) {
+                      Modifier.border(
+                        1.dp,
+                        if (isLiked) NothingRed else nothingTokens.border,
+                        expressiveShape,
+                      )
+                    } else {
+                      Modifier
+                    },
+                  ),
+            ) {
+              HeartBurstIcon(
+                isLiked = isLiked,
+                iconSize = 22.dp,
+                unlikedColor = expressiveFg,
+              )
+            }
+            FilledIconButton(
+              onClick = {
+                menuState.show {
+                  PlayerMenu(
+                    mediaMetadata = mediaMetadata,
+                    navController = navController,
+                    playerBottomSheetState = state,
+                    onShowDetailsDialog = {
+                      bottomSheetPageState.show { ShowMediaInfo(mediaMetadata.id) }
+                    },
+                    onDismiss = menuState::dismiss,
+                  )
+                }
+              },
+              shape = expressiveShape,
+              colors =
+                IconButtonDefaults.filledIconButtonColors(
+                  containerColor = expressiveBg,
+                  contentColor = expressiveFg,
+                ),
+              modifier =
+                Modifier.size(42.dp)
+                  .then(
+                    if (isNothing) Modifier.border(1.dp, nothingTokens.border, expressiveShape)
+                    else Modifier,
+                  ),
+            ) {
+              Icon(
+                painter = painterResource(R.drawable.more_horiz),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+              )
+            }
+          }
+        } else if (useNewPlayerDesign) {
           val shareShape =
             if (isNothing) {
               CircleShape
@@ -2879,7 +2996,7 @@ fun BottomSheetPlayer(
             contentColor = TextBackgroundColor,
           )
 
-          if (sleepTimerEnabled || shouldShowCodecBox) {
+          if (!isExpressivePlayer && (sleepTimerEnabled || shouldShowCodecBox)) {
             val badgeShape = if (isNothing) CircleShape else RoundedCornerShape(4.dp)
             Box(
               modifier =
@@ -3150,7 +3267,241 @@ fun BottomSheetPlayer(
               },
             )
           }
-          if (useNewPlayerDesign) {
+          if (isExpressivePlayer && !isEpisode) {
+            val sideBtnShape = if (isNothing) CircleShape else RoundedCornerShape(14.dp)
+            val skipBtnShape = if (isNothing) CircleShape else RoundedCornerShape(16.dp)
+            val activeContainerColor =
+              if (isNothing) nothingTokens.surface2 else Color.White.copy(alpha = 0.28f)
+            val inactiveContainerColor =
+              if (isNothing) nothingTokens.surface1 else TextBackgroundColor.copy(alpha = 0.12f)
+            val activeIconColor = if (isNothing) NothingRed else Color.White
+            val inactiveIconColor =
+              if (isNothing) nothingTokens.textSecondary else TextBackgroundColor.copy(alpha = 0.65f)
+            val skipContainerColor =
+              if (isNothing) nothingTokens.surface1 else TextBackgroundColor.copy(alpha = 0.14f)
+            val skipIconColor = if (isNothing) nothingTokens.textPrimary else TextBackgroundColor
+
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+              verticalAlignment = Alignment.CenterVertically,
+              modifier =
+                Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding),
+            ) {
+              FilledIconButton(
+                onClick = {
+                  playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
+                },
+                enabled = !isListenTogetherGuest,
+                shape = sideBtnShape,
+                colors =
+                  IconButtonDefaults.filledIconButtonColors(
+                    containerColor =
+                      if (shuffleModeEnabled) activeContainerColor else inactiveContainerColor,
+                    contentColor =
+                      if (shuffleModeEnabled) activeIconColor else inactiveIconColor,
+                  ),
+                modifier =
+                  Modifier.size(48.dp)
+                    .then(
+                      if (isNothing) {
+                        Modifier.border(
+                          1.dp,
+                          if (shuffleModeEnabled) NothingRed else nothingTokens.border,
+                          sideBtnShape,
+                        )
+                      } else {
+                        Modifier
+                      },
+                    ),
+              ) {
+                Icon(
+                  painter = painterResource(R.drawable.shuffle),
+                  contentDescription = stringResource(R.string.shuffle),
+                  modifier = Modifier.size(22.dp),
+                )
+              }
+
+              FilledIconButton(
+                onClick = playerConnection::seekToPrevious,
+                enabled = (canSkipPrevious || isLanRemote) && !isListenTogetherGuest,
+                shape = skipBtnShape,
+                colors =
+                  IconButtonDefaults.filledIconButtonColors(
+                    containerColor = skipContainerColor,
+                    contentColor = skipIconColor,
+                  ),
+                modifier =
+                  Modifier.size(56.dp)
+                    .then(
+                      if (isNothing) Modifier.border(1.dp, nothingTokens.border, skipBtnShape)
+                      else Modifier,
+                    ),
+              ) {
+                Icon(
+                  painter = painterResource(R.drawable.skip_previous),
+                  contentDescription = null,
+                  modifier = Modifier.size(28.dp),
+                )
+              }
+
+              FilledIconButton(
+                onClick = {
+                  if (isCasting) {
+                    if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                  } else if (!isLanRemote && playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                    playerConnection.player.seekTo(0, 0)
+                    playerConnection.player.playWhenReady = true
+                  } else {
+                    playerConnection.togglePlayPause()
+                  }
+                },
+                enabled = !isListenTogetherGuest,
+                shape = CircleShape,
+                colors =
+                  IconButtonDefaults.filledIconButtonColors(
+                    containerColor =
+                      if (isNothing) NothingRed else MaterialTheme.colorScheme.primary,
+                    contentColor =
+                      if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimary,
+                  ),
+                modifier = Modifier.size(72.dp),
+              ) {
+                Icon(
+                  painter =
+                    painterResource(
+                      if (effectiveIsPlaying) R.drawable.pause else R.drawable.play,
+                    ),
+                  contentDescription = null,
+                  modifier = Modifier.size(32.dp),
+                )
+              }
+
+              FilledIconButton(
+                onClick = playerConnection::seekToNext,
+                enabled = (canSkipNext || isLanRemote) && !isListenTogetherGuest,
+                shape = skipBtnShape,
+                colors =
+                  IconButtonDefaults.filledIconButtonColors(
+                    containerColor = skipContainerColor,
+                    contentColor = skipIconColor,
+                  ),
+                modifier =
+                  Modifier.size(56.dp)
+                    .then(
+                      if (isNothing) Modifier.border(1.dp, nothingTokens.border, skipBtnShape)
+                      else Modifier,
+                    ),
+              ) {
+                Icon(
+                  painter = painterResource(R.drawable.skip_next),
+                  contentDescription = null,
+                  modifier = Modifier.size(28.dp),
+                )
+              }
+
+              val repeatActive = repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF
+              FilledIconButton(
+                onClick = { playerConnection.player.toggleRepeatMode() },
+                enabled = !isListenTogetherGuest,
+                shape = sideBtnShape,
+                colors =
+                  IconButtonDefaults.filledIconButtonColors(
+                    containerColor =
+                      if (repeatActive) activeContainerColor else inactiveContainerColor,
+                    contentColor = if (repeatActive) activeIconColor else inactiveIconColor,
+                  ),
+                modifier =
+                  Modifier.size(48.dp)
+                    .then(
+                      if (isNothing) {
+                        Modifier.border(
+                          1.dp,
+                          if (repeatActive) NothingRed else nothingTokens.border,
+                          sideBtnShape,
+                        )
+                      } else {
+                        Modifier
+                      },
+                    ),
+              ) {
+                Icon(
+                  painter =
+                    painterResource(
+                      if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
+                        R.drawable.repeat_one
+                      } else {
+                        R.drawable.repeat
+                      },
+                    ),
+                  contentDescription = null,
+                  modifier = Modifier.size(22.dp),
+                )
+              }
+            }
+
+            if (showCodecOnPlayer) {
+              val sizeStr =
+                currentFormatEntity?.contentLength?.takeIf { it > 0 }?.let { bytes ->
+                  android.text.format.Formatter.formatShortFileSize(context, bytes)
+                }
+              val localAudioFormat = currentAudioFormat
+              val localFormatEntity = currentFormatEntity
+              val sampleMime = localAudioFormat?.sampleMimeType?.lowercase().orEmpty()
+              val entityMime = localFormatEntity?.mimeType?.lowercase().orEmpty()
+              val entityCodecs = localFormatEntity?.codecs?.lowercase().orEmpty()
+              val codecStr =
+                when {
+                  sampleMime.contains("alac") -> "ALAC"
+                  sampleMime.contains("flac") -> "FLAC"
+                  sampleMime.contains("opus") -> "OPUS"
+                  sampleMime.contains("mp4a") || sampleMime.contains("aac") -> "AAC"
+                  sampleMime.contains("mpeg") || sampleMime.contains("mp3") -> "MP3"
+                  sampleMime.contains("vorbis") -> "VORBIS"
+                  entityCodecs.contains("alac") || entityMime.contains("alac") -> "ALAC"
+                  entityCodecs.contains("flac") || entityMime.contains("flac") -> "FLAC"
+                  entityCodecs.contains("opus") ||
+                    entityMime.contains("opus") ||
+                    entityMime.contains("webm") -> "WEBM"
+                  entityCodecs.contains("mp4a") ||
+                    entityCodecs.contains("aac") ||
+                    entityMime.contains("mp4") -> "MP4"
+                  entityCodecs.contains("mp3") || entityMime.contains("mpeg") -> "MP3"
+                  entityCodecs.isNotBlank() && entityCodecs != "unknown" -> entityCodecs.uppercase()
+                  sampleMime.isNotBlank() -> sampleMime.substringAfter("audio/").uppercase()
+                  entityMime.isNotBlank() -> entityMime.substringAfter("audio/").uppercase()
+                  else -> ""
+                }
+              val rawBitrate =
+                when {
+                  localAudioFormat != null && localAudioFormat.bitrate > 0 ->
+                    localAudioFormat.bitrate
+                  localAudioFormat != null && localAudioFormat.averageBitrate > 0 ->
+                    localAudioFormat.averageBitrate
+                  localFormatEntity != null && localFormatEntity.bitrate > 0 ->
+                    localFormatEntity.bitrate
+                  else -> 0
+                }
+              val bitrateStr = if (rawBitrate > 0) "${rawBitrate / 1000} kbps" else ""
+              val infoLine =
+                listOfNotNull(
+                  codecStr.takeIf { it.isNotEmpty() },
+                  bitrateStr.takeIf { it.isNotEmpty() },
+                  sizeStr,
+                )
+                  .joinToString("  •  ")
+              if (infoLine.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                  text = infoLine,
+                  style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
+                  color = TextBackgroundColor.copy(alpha = 0.7f),
+                  textAlign = TextAlign.Center,
+                  maxLines = 1,
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              }
+            }
+          } else if (useNewPlayerDesign) {
             val seekButtonsEnabled =
               !isListenTogetherGuest &&
                 (if (isCasting) castDuration > 0

@@ -400,6 +400,8 @@ constructor(
         val chip = homeRes?.chips?.firstOrNull { it.title.contains("podcast", ignoreCase = true) }
         val browseId = chip?.endpoint?.browseId ?: "FEmusic_home"
         val params = chip?.endpoint?.params
+        cachedPodcastBrowseId = browseId
+        cachedPodcastParams = params
         val sectionsRes = YouTube.home(browseId = browseId, params = params).getOrNull()
         continuation = sectionsRes?.continuation
         val sections =
@@ -462,6 +464,9 @@ constructor(
     }
   }
 
+  private var cachedPodcastBrowseId: String? = null
+  private var cachedPodcastParams: String? = null
+
   fun refresh() {
     viewModelScope.launch(Dispatchers.IO) {
       isRefreshing.value = true
@@ -469,10 +474,19 @@ constructor(
         loadNewEpisodes()
         continuation = null
         hasLoadedAll = false
-        val homeRes = YouTube.home().getOrNull()
-        val chip = homeRes?.chips?.firstOrNull { it.title.contains("podcast", ignoreCase = true) }
-        val browseId = chip?.endpoint?.browseId ?: "FEmusic_home"
-        val params = chip?.endpoint?.params
+        val browseId: String
+        val params: String?
+        if (cachedPodcastBrowseId != null) {
+          browseId = cachedPodcastBrowseId!!
+          params = cachedPodcastParams
+        } else {
+          val homeRes = YouTube.home().getOrNull()
+          val chip = homeRes?.chips?.firstOrNull { it.title.contains("podcast", ignoreCase = true) }
+          browseId = chip?.endpoint?.browseId ?: "FEmusic_home"
+          params = chip?.endpoint?.params
+          cachedPodcastBrowseId = browseId
+          cachedPodcastParams = params
+        }
         val sectionsRes = YouTube.home(browseId = browseId, params = params).getOrNull()
         continuation = sectionsRes?.continuation
         val sections =

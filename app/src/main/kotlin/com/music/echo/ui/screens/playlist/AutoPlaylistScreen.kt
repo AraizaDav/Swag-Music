@@ -685,6 +685,7 @@ private fun AutoPlaylistHeader(
                 title = name,
                 items = songs.shuffled().map { it.toMediaItem() },
               ),
+              shuffle = true,
             )
           },
           shape =

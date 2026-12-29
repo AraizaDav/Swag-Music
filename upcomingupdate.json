@@ -1,5 +1,7 @@
 {
   "features": [
+    "Player: add new Modern (Expressive) player style with 'Now Playing' + queue title header, Add to Playlist / Like / More action buttons, bright active Shuffle/Repeat toggles, codec/size info, and Queue / Sleep Timer / Lyrics bottom bar, compatible with all 7 background styles and 4 slider styles",
+    "Playback: manual persistent shuffle mode across playlists and app restarts, automatically resetting to sequential order when playing albums unless started with Shuffle",
     "App identity: rename the Android app to Swag Music and use application ID com.swag.music so it can be installed beside the existing app installation",
     "Playlists: allow selecting multiple playlists at once in the Add to playlist dialog",
     "Playback queue: Add to queue inserts after the current song and pending Play Next/queue items in FIFO order; queue rows show vivid green queue and blue Play Next source icons, and swiping right adds to queue while swiping left plays next",

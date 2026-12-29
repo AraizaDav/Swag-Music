@@ -120,6 +120,8 @@ import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.ListItemHeight
 import echo.music.iad1tya.constants.PlayerBackgroundStyle
+import echo.music.iad1tya.constants.PlayerStyle
+import echo.music.iad1tya.constants.PlayerStyleKey
 import echo.music.iad1tya.constants.QueueEditLockKey
 import echo.music.iad1tya.constants.ShowCommentButtonKey
 import echo.music.iad1tya.constants.UseNewPlayerDesignKey
@@ -337,7 +339,135 @@ fun Queue(
       val nothingTokens = MaterialTheme.nothing
       val isCyberpunk = MaterialTheme.isCyberpunkTheme
       val cyber = MaterialTheme.cyberpunk
-      if (useNewPlayerDesign) {
+      val playerStylePref by rememberPreference(PlayerStyleKey, "")
+      val isExpressivePlayer = playerStylePref == PlayerStyle.EXPRESSIVE.name
+      if (isExpressivePlayer) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = 24.dp, vertical = 12.dp)
+              .windowInsetsPadding(
+                WindowInsets.systemBars.only(
+                  WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                ),
+              ),
+        ) {
+          val pillShape = if (isNothing) CircleShape else RoundedCornerShape(16.dp)
+          val buttonBg =
+            if (isNothing) nothingTokens.surface1 else TextBackgroundColor.copy(alpha = 0.12f)
+          val activeBg =
+            if (isNothing) nothingTokens.surface2 else Color.White.copy(alpha = 0.24f)
+          val fgColor = if (isNothing) nothingTokens.textPrimary else TextBackgroundColor
+
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier.weight(1f)
+                .height(46.dp)
+                .clip(pillShape)
+                .background(buttonBg)
+                .then(
+                  if (isNothing) Modifier.border(1.dp, nothingTokens.border, pillShape)
+                  else Modifier,
+                )
+                .clickable { state.expandSoft() },
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                painter = painterResource(R.drawable.queue_music),
+                contentDescription = stringResource(R.string.queue),
+                tint = fgColor,
+                modifier = Modifier.size(20.dp),
+              )
+              Text(
+                text = stringResource(R.string.queue),
+                style = MaterialTheme.typography.labelLarge,
+                color = fgColor,
+                maxLines = 1,
+              )
+            }
+          }
+
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier.size(46.dp)
+                .clip(CircleShape)
+                .background(if (sleepTimerEnabled) activeBg else buttonBg)
+                .then(
+                  if (isNothing) {
+                    Modifier.border(
+                      1.dp,
+                      if (sleepTimerEnabled) NothingRed else nothingTokens.border,
+                      CircleShape,
+                    )
+                  } else {
+                    Modifier
+                  },
+                )
+                .clickable(enabled = !isListenTogetherGuest) {
+                  if (sleepTimerEnabled) {
+                    playerConnection.service.sleepTimer.clear()
+                  } else {
+                    showSleepTimerDialog = true
+                  }
+                },
+          ) {
+            Icon(
+              painter = painterResource(R.drawable.bedtime),
+              contentDescription = stringResource(R.string.sleep_timer),
+              tint = if (sleepTimerEnabled && isNothing) NothingRed else fgColor,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+
+          if (!isEpisode) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier =
+                Modifier.weight(1f)
+                  .height(46.dp)
+                  .clip(pillShape)
+                  .background(if (showInlineLyrics) activeBg else buttonBg)
+                  .then(
+                    if (isNothing) {
+                      Modifier.border(
+                        1.dp,
+                        if (showInlineLyrics) NothingRed else nothingTokens.border,
+                        pillShape,
+                      )
+                    } else {
+                      Modifier
+                    },
+                  )
+                  .clickable { onToggleLyrics() },
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  painter = painterResource(R.drawable.lyrics),
+                  contentDescription = stringResource(R.string.lyrics),
+                  tint = if (showInlineLyrics && isNothing) NothingRed else fgColor,
+                  modifier = Modifier.size(20.dp),
+                )
+                Text(
+                  text = stringResource(R.string.lyrics),
+                  style = MaterialTheme.typography.labelLarge,
+                  color = fgColor,
+                  maxLines = 1,
+                )
+              }
+            }
+          }
+        }
+      } else if (useNewPlayerDesign) {
 
         Row(
           horizontalArrangement = Arrangement.spacedBy(if (isNothing || isCyberpunk) 8.dp else 6.dp),

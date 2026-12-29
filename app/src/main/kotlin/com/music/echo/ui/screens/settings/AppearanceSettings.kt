@@ -135,6 +135,8 @@ import echo.music.iad1tya.constants.SwipeThumbnailKey
 import echo.music.iad1tya.constants.SwipeToRemoveSongKey
 import echo.music.iad1tya.constants.SwipeToSongKey
 import echo.music.iad1tya.constants.ThumbnailCornerRadiusKey
+import echo.music.iad1tya.constants.PlayerStyle
+import echo.music.iad1tya.constants.PlayerStyleKey
 import echo.music.iad1tya.constants.UseNewPlayerDesignKey
 import echo.music.iad1tya.constants.WavyPlayPauseKey
 import echo.music.iad1tya.ui.component.DefaultDialog
@@ -246,6 +248,15 @@ fun AppearanceSettings(
 
   val (useNewPlayerDesign, onUseNewPlayerDesignChange) =
     rememberPreference(UseNewPlayerDesignKey, defaultValue = true)
+  val (playerStylePref, onPlayerStylePrefChange) =
+    rememberPreference(PlayerStyleKey, defaultValue = "")
+  val playerStyle =
+    when (playerStylePref) {
+      PlayerStyle.DEFAULT.name -> PlayerStyle.DEFAULT
+      PlayerStyle.APPLE_MUSIC.name -> PlayerStyle.APPLE_MUSIC
+      PlayerStyle.EXPRESSIVE.name -> PlayerStyle.EXPRESSIVE
+      else -> if (useNewPlayerDesign) PlayerStyle.DEFAULT else PlayerStyle.APPLE_MUSIC
+    }
   val (showCodecOnPlayer, onShowCodecOnPlayerChange) =
     rememberPreference(echo.music.iad1tya.constants.ShowCodecOnPlayerKey, defaultValue = false)
   val (hidePlayerSlider, onHidePlayerSliderChange) =
@@ -256,6 +267,17 @@ fun AppearanceSettings(
     rememberPreference(CropAlbumArtKey, defaultValue = false)
   val (playerBackground, onPlayerBackgroundChange) =
     rememberEnumPreference(PlayerBackgroundStyleKey, defaultValue = PlayerBackgroundStyle.GRADIENT)
+  val onPlayerStyleChange: (PlayerStyle) -> Unit = { style ->
+    onPlayerStylePrefChange(style.name)
+    when (style) {
+      PlayerStyle.DEFAULT -> onUseNewPlayerDesignChange(true)
+      PlayerStyle.APPLE_MUSIC -> {
+        onUseNewPlayerDesignChange(false)
+        onPlayerBackgroundChange(PlayerBackgroundStyle.APPLE_MUSIC)
+      }
+      PlayerStyle.EXPRESSIVE -> onUseNewPlayerDesignChange(true)
+    }
+  }
   val (miniPlayerBackground, onMiniPlayerBackgroundChange) =
     rememberEnumPreference(
       MiniPlayerBackgroundStyleKey,
@@ -365,6 +387,8 @@ fun AppearanceSettings(
 
   var showPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
 
+  var showPlayerStyleDialog by rememberSaveable { mutableStateOf(false) }
+
   var showMiniPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
 
   var showPlayerButtonsStyleDialog by rememberSaveable { mutableStateOf(false) }
@@ -433,6 +457,26 @@ fun AppearanceSettings(
       thumbnailCornerRadius = thumbnailCornerRadius.dp,
       cropAlbumArt = cropAlbumArt,
       fontFamily = activeFontFamily,
+    )
+  }
+
+  if (showPlayerStyleDialog) {
+    EnumDialog(
+      onDismiss = { showPlayerStyleDialog = false },
+      onSelect = { style ->
+        onPlayerStyleChange(style)
+        showPlayerStyleDialog = false
+      },
+      title = stringResource(R.string.player_style),
+      current = playerStyle,
+      values = PlayerStyle.entries,
+      valueText = { style ->
+        when (style) {
+          PlayerStyle.DEFAULT -> stringResource(R.string.player_style_default)
+          PlayerStyle.APPLE_MUSIC -> stringResource(R.string.apple_music)
+          PlayerStyle.EXPRESSIVE -> stringResource(R.string.player_style_expressive)
+        }
+      },
     )
   }
 
@@ -1363,23 +1407,39 @@ fun AppearanceSettings(
               items =
                 listOfNotNull(
                   Material3SettingsItem(
+                    isHighlighted = (activeHighlightKey == stringResource(R.string.player_style)),
+                    icon = painterResource(R.drawable.palette),
+                    title = { Text(stringResource(R.string.player_style)) },
+                    description = {
+                      Text(
+                        when (playerStyle) {
+                          PlayerStyle.DEFAULT -> stringResource(R.string.player_style_default)
+                          PlayerStyle.APPLE_MUSIC -> stringResource(R.string.apple_music)
+                          PlayerStyle.EXPRESSIVE -> stringResource(R.string.player_style_expressive)
+                        },
+                      )
+                    },
+                    onClick = { showPlayerStyleDialog = true },
+                  ),
+                  Material3SettingsItem(
                     isHighlighted = (activeHighlightKey == "Apple Music Inspired"),
                     icon = painterResource(R.drawable.apple_music_me),
                     title = { Text("Apple Music Inspired") },
                     trailingContent = {
                       Switch(
-                        checked = !useNewPlayerDesign,
+                        checked = playerStyle == PlayerStyle.APPLE_MUSIC,
                         onCheckedChange = { isChecked ->
-                          onUseNewPlayerDesignChange(!isChecked)
-                          if (isChecked) {
-                            onPlayerBackgroundChange(PlayerBackgroundStyle.APPLE_MUSIC)
-                          }
+                          onPlayerStyleChange(
+                            if (isChecked) PlayerStyle.APPLE_MUSIC else PlayerStyle.DEFAULT,
+                          )
                         },
                         thumbContent = {
                           Icon(
                             painter =
                               painterResource(
-                                id = if (!useNewPlayerDesign) R.drawable.check else R.drawable.close,
+                                id =
+                                  if (playerStyle == PlayerStyle.APPLE_MUSIC) R.drawable.check
+                                  else R.drawable.close,
                               ),
                             contentDescription = null,
                             modifier = Modifier.size(SwitchDefaults.IconSize),
@@ -1388,11 +1448,10 @@ fun AppearanceSettings(
                       )
                     },
                     onClick = {
-                      val newAppleMusicInspired = useNewPlayerDesign
-                      onUseNewPlayerDesignChange(!newAppleMusicInspired)
-                      if (newAppleMusicInspired) {
-                        onPlayerBackgroundChange(PlayerBackgroundStyle.APPLE_MUSIC)
-                      }
+                      onPlayerStyleChange(
+                        if (playerStyle == PlayerStyle.APPLE_MUSIC) PlayerStyle.DEFAULT
+                        else PlayerStyle.APPLE_MUSIC,
+                      )
                     },
                   ),
                   if (!useNewPlayerDesign)
