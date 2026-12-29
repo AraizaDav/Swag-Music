@@ -55,6 +55,7 @@ fun BottomSheet(
   onDismiss: (() -> Unit)? = null,
   collapsedContent: @Composable BoxScope.() -> Unit,
   isExpandable: Boolean = true,
+  allowDismissOnSwipe: Boolean = true,
   content: @Composable BoxScope.() -> Unit,
 ) {
   val density = LocalDensity.current
@@ -77,12 +78,15 @@ fun BottomSheet(
           val y = (heightPx - state.value.toPx()).coerceAtLeast(0f)
           translationY = y
         }
-        .pointerInput(state, isExpandable) {
+        .pointerInput(state, isExpandable, allowDismissOnSwipe) {
           if (!isExpandable) return@pointerInput
           val velocityTracker = VelocityTracker()
 
           detectVerticalDragGestures(
             onVerticalDrag = { change, dragAmount ->
+              if (!allowDismissOnSwipe && dragAmount > 0f && state.value <= state.collapsedBound) {
+                return@detectVerticalDragGestures
+              }
               velocityTracker.addPointerInputChange(change)
               state.dispatchRawDelta(dragAmount)
             },

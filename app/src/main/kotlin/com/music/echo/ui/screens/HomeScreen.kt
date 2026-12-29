@@ -1016,18 +1016,23 @@ fun HomeScreen(
                       modifier = Modifier.fillMaxWidth(),
                     ) {
                       rowItems.forEach { item ->
+                        val activePlaylistShortcut = quickAccessItems
+                          .filterIsInstance<PlaylistItem>()
+                          .firstOrNull { playlist ->
+                            queueSourceKey == "local-playlist:${playlist.id}" ||
+                              queueSourceKey == "auto-playlist:${playlist.id}" ||
+                              queueSourceKey == "yt-playlist:${playlist.id}" ||
+                              (playlist.id == "LM" && queueSourceKey == "auto-playlist:liked") ||
+                              (queueTitle != null && queueTitle == playlist.title)
+                          }
                         val isActive = when (item) {
                           is AlbumItem ->
-                            item.browseId == mediaMetadata?.album?.id ||
-                              item.id == mediaMetadata?.album?.id ||
-                              queueSourceKey == "album:${item.id}" ||
-                              queueSourceKey == "yt-album:${item.playlistId}"
-                          is PlaylistItem ->
-                            queueSourceKey == "local-playlist:${item.id}" ||
-                              queueSourceKey == "auto-playlist:${item.id}" ||
-                              queueSourceKey == "yt-playlist:${item.id}" ||
-                              (item.id == "LM" && queueSourceKey == "auto-playlist:liked") ||
-                              (queueTitle != null && queueTitle == item.title)
+                            activePlaylistShortcut == null &&
+                              (item.browseId == mediaMetadata?.album?.id ||
+                                item.id == mediaMetadata?.album?.id ||
+                                queueSourceKey == "album:${item.id}" ||
+                                queueSourceKey == "yt-album:${item.playlistId}")
+                          is PlaylistItem -> item.id == activePlaylistShortcut?.id
                           else -> item.id == mediaMetadata?.id
                         }
                         HomeShortcutTile(

@@ -1,5 +1,10 @@
 {
   "features": [
+    "Library: compact grid with three playlists or albums per row and four artists per row; sections ordered playlists, albums, artists.",
+    "Player: show playlist/album queue source under Now Playing, keep expressive player metadata to codec and bitrate, enlarge controls, and show whether the current song is in a playlist.",
+    "Settings: toggle swipe-down dismissal of the mini player; keep it disabled by default.",
+    "Playback: start a newly selected playlist at a random track when persistent shuffle is already active.",
+    "Refresh: use shared throttled library sync and protect refresh indicators from overlapping requests and errors.",
     "Player: add new Modern (Expressive) player style with 'Now Playing' + queue title header, Add to Playlist / Like / More action buttons, bright active Shuffle/Repeat toggles, codec/size info, and Queue / Sleep Timer / Lyrics bottom bar, compatible with all 7 background styles and 4 slider styles",
     "Playback: manual persistent shuffle mode across playlists and app restarts, automatically resetting to sequential order when playing albums unless started with Shuffle",
     "App identity: rename the Android app to Swag Music and use application ID com.swag.music so it can be installed beside the existing app installation",
@@ -29,6 +34,10 @@
     "Launch intro: opening the app from its icon plays a short Echo logo intro with sound that fades into the app; tap or press back to skip it, and turn it off under Settings → Appearance → Launch intro. Its sound stays off while music plays or the phone is on silent"
   ],
   "bug_fixes": [
+    "Home: highlight only the active playlist in the recent mosaic when its current song also belongs to an album shown there.",
+    "Downloads: clear all downloads directly through DownloadManager, limit simultaneous downloads to keep headroom for playback, and retry transient failures more reliably.",
+    "App: set release version to 6.8.1 (versionCode 179).",
+    "About: remove contributor, profile, and support sections; leave only version and the free software statement.",
     "Mix: a song that still sings is left only between two of its parts, never inside a verse or a chorus, and never with a one-bar cut; with the special effects on, rap and other sung songs can end on a stunt too (echo out, backspin, rewind, tape stop, vocal hand-off)",
     "Lyrics: fix the crash on every online lyrics search in release builds, where R8 renamed the Rust metadata cleaner's model classes and narrowed a constructor signature so the JNI call failed with NoSuchMethodError; keep com.music.echo.metadata.models intact (#1119, #1128, #1140)",
     "Player: the mini player no longer stays hidden when the app is reopened while the car has already started the music",

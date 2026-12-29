@@ -481,8 +481,8 @@ fun Queue(
                 ),
               ),
         ) {
-          val buttonSize = 42.dp
-          val iconSize = 24.dp
+          val buttonSize = 46.dp
+          val iconSize = 26.dp
           val queueShape =
             when {
               isCyberpunk -> cyber.pillShape

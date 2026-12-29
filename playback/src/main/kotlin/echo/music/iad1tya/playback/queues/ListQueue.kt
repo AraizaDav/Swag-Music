@@ -9,6 +9,7 @@ class ListQueue(
   val startIndex: Int = 0,
   val position: Long = 0L,
   override val sourceKey: String? = null,
+  override val randomStartWhenShuffled: Boolean = false,
 ) : Queue {
   override val preloadItem: MediaMetadata? = null
 

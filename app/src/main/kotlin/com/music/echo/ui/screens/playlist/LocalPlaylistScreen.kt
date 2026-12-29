@@ -1297,6 +1297,7 @@ fun LocalPlaylistHeader(
               title = playlist.playlist.name,
               sourceKey = "local-playlist:${playlist.playlist.id}",
               items = songs.map { it.song.toMediaItem() },
+              randomStartWhenShuffled = true,
             ),
           )
         },

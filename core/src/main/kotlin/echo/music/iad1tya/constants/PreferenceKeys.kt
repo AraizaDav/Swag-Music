@@ -889,6 +889,7 @@ val LiquidGlassNavBarEnabledKey = booleanPreferencesKey("liquidGlassNavBarEnable
 
 val UseFloatingNavBarKey = booleanPreferencesKey("useFloatingNavBar")
 val CollapseNavBarOnScrollKey = booleanPreferencesKey("collapseNavBarOnScroll")
+val AllowPlayerDismissSwipeKey = booleanPreferencesKey("allowPlayerDismissSwipe")
 val SavedAccountsKey = stringPreferencesKey("savedAccounts")
 val LiveBlurDensityKey = floatPreferencesKey("live_blur_density")
 

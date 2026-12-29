@@ -7,11 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://echomusic.fun">Website</a> ·
-  <a href="https://github.com/EchoMusicApp/Echo-Music/releases/latest">Download</a> ·
-  <a href="https://github.com/EchoMusicApp/Desktop">Desktop</a> ·
-  <a href="https://discord.gg/Xt5hgsJJuA">Discord</a> ·
-  <a href="https://support.iad1tya.cyou">Support</a>
+  <a href="https://github.com/AraizaDav/Swag-Music/releases/latest">Download</a> ·
+  <a href="https://github.com/AraizaDav/Swag-Music">Repository</a>
 </p>
 
 
@@ -48,7 +45,7 @@ Swag Music delivers a seamless, premium listening experience by leveraging YouTu
 
 ## Achievements
 
-<a href="https://trendshift.io/repositories/160234?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/160234" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a> <a href="https://trendshift.io/repositories/160234?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/160234/daily?language=Kotlin" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a> <a href="https://trendshift.io/repositories/160234?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/160234/monthly?language=Kotlin" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a>
+
 
 ---
 
@@ -104,8 +101,8 @@ Swag Music delivers a seamless, premium listening experience by leveraging YouTu
 <br>
 
 - **Ad-Free** — Stream without any interruptions.
-- **Lossless & Hi-Res Audio Streaming** — Stream uncompressed studio-quality FLAC/ALAC up to 24-bit/192kHz with the [lossless-extension](https://github.com/EchoMusicApp/lossless-extension).
-- **High-Quality 320 kbps Streaming** — Stream crystal-clear 320 kbps audio with the [320kbs-extension](https://github.com/EchoMusicApp/320kbs-extension).
+- **Lossless & Hi-Res Audio Streaming** — Stream uncompressed studio-quality FLAC/ALAC up to 24-bit/192kHz with a compatible extension source configured in Settings.
+- **High-Quality 320 kbps Streaming** — Stream crystal-clear 320 kbps audio with a compatible extension source configured in Settings.
 - **Data Saver Mode** — Reduce data consumption when streaming on cellular networks.
 - **Seamless Playback** — Switch effortlessly between audio-only and video modes.
 - **Background Playback** — Listen while using other apps or with the screen off.
@@ -213,7 +210,7 @@ Swag Music delivers a seamless, premium listening experience by leveraging YouTu
 ## Echo Connect (Cross-Device Sync & Handoff)
 
 
-**Echo Connect** links **Swag Music (Android)** with **[Swag Music Desktop](https://github.com/EchoMusicApp/Desktop)** over your local Wi-Fi network — with zero cloud servers.
+**Echo Connect** links **Swag Music (Android)** with **[Swag Music Desktop](https://github.com/AraizaDav/Swag-Music)** over your local Wi-Fi network — with zero cloud servers.
 
 ### Key Capabilities
 - **6-Digit Device Pairing**: Open **Settings → Echo Connect** (right below **Account**) and tap your Desktop to generate a 6-digit code (auto-refreshes every 60s), or initiate pairing from Desktop and enter the code in the Android popup.
@@ -234,14 +231,11 @@ Want to experience crystal-clear, high-bitrate **320 kbps** audio in Swag Music?
 
 By default, YouTube Music delivers standard streaming quality. Swag Music includes built-in support for third-party extension sources, allowing you to stream high-fidelity **320 kbps** audio directly within the app using the official 320 kbps extension!
 
-Visit the official repository to get started:  
-**[https://github.com/EchoMusicApp/320kbs-extension](https://github.com/EchoMusicApp/320kbs-extension)**
+Add a compatible extension server from Settings → Extensions using the endpoint supplied by its provider.
 
 ### How to Enable 320 kbps Audio:
 
-1. **Visit the Extension Repository**:
-   - Go to [EchoMusicApp/320kbs-extension](https://github.com/EchoMusicApp/320kbs-extension).
-   - Follow the setup and deployment instructions in the repository to deploy or obtain your extension server endpoint.
+1. Obtain a compatible extension server endpoint from its provider.
 
 2. **Add the Server in Swag Music**:
    - Open the Swag Music app on your Android device.
@@ -265,14 +259,11 @@ Want to experience studio-master **Lossless (FLAC / ALAC)** and **Hi-Res Audio**
 
 Swag Music features a dedicated lossless audio pipeline with bit-perfect DAC pass-through, real-time Bluetooth codec telemetry (LDAC, aptX HD), and live format badges (`FLAC`, `Hi-Res`, `Bit-Perfect`). By connecting the official **Lossless Extension**, you can stream uncompressed, bit-perfect music from lossless providers directly within the app!
 
-Visit the official repository to get started:  
-**[https://github.com/EchoMusicApp/lossless-extension](https://github.com/EchoMusicApp/lossless-extension)**
+Add a compatible extension server from Settings → Extensions using the endpoint supplied by its provider.
 
 ### How to Enable Lossless Audio:
 
-1. **Visit the Extension Repository**:
-   - Go to [EchoMusicApp/lossless-extension](https://github.com/EchoMusicApp/lossless-extension).
-   - Follow the setup and deployment instructions to deploy your lossless provider instance (e.g., via Vercel, Railway, Docker, or self-hosted server) or obtain your custom lossless endpoint URL.
+1. Obtain a compatible extension server endpoint from its provider.
 
 2. **Add the Lossless Server in Swag Music**:
    - Open the Swag Music app on your Android device.
@@ -302,7 +293,7 @@ Visit the official repository to get started:
 
 ### Android Installation
 
-Download the latest pre-compiled APK from the [Releases Page](https://github.com/EchoMusicApp/Echo-Music/releases/latest).
+Download the latest pre-compiled APK from the [Releases Page](https://github.com/AraizaDav/Swag-Music/releases/latest).
 
 <details>
 <summary><b>Building from Source</b></summary>
@@ -311,7 +302,7 @@ Download the latest pre-compiled APK from the [Releases Page](https://github.com
 1. **Clone the Repository**
 
    ```bash
-   git clone https://github.com/EchoMusicApp/Echo-Music.git
+   git clone https://github.com/AraizaDav/Swag-Music.git
    cd Echo-Music
    ```
 
@@ -455,7 +446,7 @@ We do not host, upload, distribute, or store any audio, video, or copyrighted me
 
 The software is provided "AS IS", without warranty of any kind. The developers of Swag Music do not encourage or condone piracy. Users are solely responsible for ensuring their usage of this app complies with their local copyright laws and the Terms of Service of the platforms they access.
 
-Because we do not host any media files, we cannot process DMCA takedown requests for audio or video content. However, if you represent a copyright holder or have legal concerns regarding the open-source code itself, please contact us via email at: [hello@echomusic.fun](mailto:hello@echomusic.fun)
+Because we do not host any media files, we cannot process DMCA takedown requests for audio or video content. However, if you represent a copyright holder or have legal concerns regarding the open-source code itself, please contact us through [Swag Music GitHub issues](https://github.com/AraizaDav/Swag-Music/issues)
 
 ---
 

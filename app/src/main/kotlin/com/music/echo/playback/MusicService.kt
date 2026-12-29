@@ -3270,7 +3270,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     playWhenReady: Boolean,
     restoredShuffledIndices: List<Int>?,
   ) {
-    val initialStatus =
+    val fetchedStatus =
       withContext(Dispatchers.IO) {
         queue
           .getInitialStatus()
@@ -3279,6 +3279,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             dataStore.get(HideVideoSongsKey, false) ||
               dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
           )
+      }
+    val initialStatus =
+      if (
+        player.shuffleModeEnabled && queue.randomStartWhenShuffled && fetchedStatus.items.size > 1
+      ) {
+        fetchedStatus.copy(mediaItemIndex = kotlin.random.Random.nextInt(fetchedStatus.items.size))
+      } else {
+        fetchedStatus
       }
     if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return
     if (initialStatus.title != null) {
@@ -6863,7 +6871,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val shareIntent =
       Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, "https://share.echomusic.fun/watch?v=$songId")
+        putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=$songId")
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     startActivity(

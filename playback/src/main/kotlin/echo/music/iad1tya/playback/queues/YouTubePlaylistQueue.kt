@@ -15,6 +15,7 @@ class YouTubePlaylistQueue(
   private val initialContinuation: String? = null,
   private val startIndex: Int = 0,
   override val preloadItem: MediaMetadata? = null,
+  override val randomStartWhenShuffled: Boolean = false,
 ) : Queue {
   override val sourceKey: String? = "yt-playlist:$playlistId"
 

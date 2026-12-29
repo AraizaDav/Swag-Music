@@ -8,6 +8,10 @@ import echo.music.iad1tya.models.MediaMetadata
 interface Queue {
   val preloadItem: MediaMetadata?
 
+  /** Pick a random initial track when this queue is started while persistent shuffle is active. */
+  val randomStartWhenShuffled: Boolean
+    get() = false
+
   /**
    * What this queue plays from, to remember settings for it (the DJ mix): "yt-playlist:<id>",
    * "local-playlist:<id>", "album:<id>", "radio:<videoId>"... Null for a queue of no lasting source.

@@ -338,10 +338,12 @@ constructor(
         databaseProvider,
         downloadCache,
         dataSourceFactory,
-        Executors.newFixedThreadPool(3),
+        Executors.newFixedThreadPool(2),
       )
       .apply {
-        maxParallelDownloads = 3
+        // Leave network and CPU headroom for uninterrupted foreground playback.
+        maxParallelDownloads = 2
+        minRetryCount = 5
         addListener(
           object : DownloadManager.Listener {
             override fun onDownloadChanged(

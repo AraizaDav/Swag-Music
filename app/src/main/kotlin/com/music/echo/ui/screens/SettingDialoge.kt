@@ -134,7 +134,7 @@ fun SettingDialoge(
           }
           DesktopReleaseBannerCard(
             onClick = {
-              uriHandler.openUri("https://desktop.echomusic.fun/")
+              uriHandler.openUri("https://github.com/AraizaDav/Swag-Music")
               onDismissRequest()
             },
             onDismiss = { onDismissDesktopBannerChange(true) },

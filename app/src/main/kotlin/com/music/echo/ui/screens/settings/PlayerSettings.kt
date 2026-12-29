@@ -33,6 +33,7 @@ import echo.music.iad1tya.BuildConfig
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AudioNormalizationKey
+import echo.music.iad1tya.constants.AllowPlayerDismissSwipeKey
 import echo.music.iad1tya.constants.AudioOffload
 import echo.music.iad1tya.constants.AudioQuality
 import echo.music.iad1tya.constants.AudioQualityKey
@@ -186,6 +187,8 @@ fun PlayerSettings(
     rememberPreference(PreventDuplicateTracksInQueueKey, defaultValue = false)
   val (stopMusicOnTaskClear, onStopMusicOnTaskClearChange) =
     rememberPreference(StopMusicOnTaskClearKey, defaultValue = true)
+  val (allowPlayerDismissSwipe, onAllowPlayerDismissSwipeChange) =
+    rememberPreference(AllowPlayerDismissSwipeKey, defaultValue = false)
   val (lanSyncEnabled, onLanSyncEnabledChange) =
     rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = true)
   val (pauseOnMute, onPauseOnMuteChange) = rememberPreference(PauseOnMute, defaultValue = false)
@@ -954,6 +957,29 @@ fun PlayerSettings(
       title = stringResource(R.string.queue),
       items =
         listOf(
+          Material3SettingsItem(
+            isHighlighted = (highlightKey == stringResource(R.string.allow_player_dismiss_swipe)),
+            icon = painterResource(R.drawable.swipe),
+            title = { Text(stringResource(R.string.allow_player_dismiss_swipe)) },
+            description = { Text(stringResource(R.string.allow_player_dismiss_swipe_desc)) },
+            trailingContent = {
+              EchoSwitch(
+                checked = allowPlayerDismissSwipe,
+                onCheckedChange = onAllowPlayerDismissSwipeChange,
+                thumbContent = {
+                  Icon(
+                    painter =
+                      painterResource(
+                        id = if (allowPlayerDismissSwipe) R.drawable.check else R.drawable.close,
+                      ),
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                  )
+                },
+              )
+            },
+            onClick = { onAllowPlayerDismissSwipeChange(!allowPlayerDismissSwipe) },
+          ),
           Material3SettingsItem(
             isHighlighted = (highlightKey == stringResource(R.string.persistent_queue)),
             icon = painterResource(R.drawable.queue_music),

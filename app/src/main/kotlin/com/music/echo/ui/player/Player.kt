@@ -190,6 +190,7 @@ import echo.music.iad1tya.canvas.CanvasArtwork
 import echo.music.iad1tya.canvas.TidalCanvasProvider
 import echo.music.iad1tya.constants.AudioQuality
 import echo.music.iad1tya.constants.AudioQualityKey
+import echo.music.iad1tya.constants.AllowPlayerDismissSwipeKey
 import echo.music.iad1tya.constants.CanvasThumbnailAnimationKey
 import echo.music.iad1tya.constants.CropAlbumArtKey
 import echo.music.iad1tya.constants.DarkModeKey
@@ -337,6 +338,7 @@ fun BottomSheetPlayer(
   val (musicFlowEnabled) = rememberPreference(MusicFlowEnabledKey, defaultValue = true)
   val showCodecOnPlayer by
     rememberPreference(echo.music.iad1tya.constants.ShowCodecOnPlayerKey, false)
+  val allowPlayerDismissSwipe by rememberPreference(AllowPlayerDismissSwipeKey, defaultValue = false)
   val hidePlayerSlider by
     rememberPreference(echo.music.iad1tya.constants.HidePlayerSliderKey, false)
   val (hidePlayerThumbnail, onHidePlayerThumbnailChange) =
@@ -559,6 +561,13 @@ fun BottomSheetPlayer(
   val repeatMode by playerConnection.repeatMode.collectAsState()
   val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
   var showAddToPlaylistDialog by rememberSaveable { mutableStateOf(false) }
+  val currentPlaylistSongId = currentSong?.song?.id
+  var currentSongIsInPlaylist by remember(currentPlaylistSongId) { mutableStateOf(false) }
+  LaunchedEffect(currentPlaylistSongId, showAddToPlaylistDialog) {
+    val songId = currentPlaylistSongId ?: return@LaunchedEffect
+    currentSongIsInPlaylist =
+      withContext(Dispatchers.IO) { database.playlistSongMaps(songId).isNotEmpty() }
+  }
   val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
   val canSkipNext by playerConnection.canSkipNext.collectAsState()
   val isMuted by playerConnection.isMuted.collectAsState()
@@ -1289,6 +1298,7 @@ fun BottomSheetPlayer(
   BottomSheet(
     state = state,
     modifier = modifier,
+    allowDismissOnSwipe = allowPlayerDismissSwipe,
     background = {
       val backgroundThumbnailUrl =
         mediaMetadata?.thumbnailUrl
@@ -2151,16 +2161,20 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(42.dp)
+                Modifier.size(48.dp)
                   .then(
                     if (isNothing) Modifier.border(1.dp, nothingTokens.border, expressiveShape)
                     else Modifier,
                   ),
             ) {
               Icon(
-                painter = painterResource(R.drawable.playlist_add),
+                painter =
+                  painterResource(
+                    if (currentSongIsInPlaylist) R.drawable.library_add_check
+                    else R.drawable.library_add,
+                  ),
                 contentDescription = stringResource(R.string.add_to_playlist),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(26.dp),
               )
             }
             FilledIconButton(
@@ -2177,7 +2191,7 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(42.dp)
+                Modifier.size(48.dp)
                   .then(
                     if (isNothing) {
                       Modifier.border(
@@ -2217,7 +2231,7 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(42.dp)
+                Modifier.size(48.dp)
                   .then(
                     if (isNothing) Modifier.border(1.dp, nothingTokens.border, expressiveShape)
                     else Modifier,
@@ -3440,10 +3454,6 @@ fun BottomSheetPlayer(
             }
 
             if (showCodecOnPlayer) {
-              val sizeStr =
-                currentFormatEntity?.contentLength?.takeIf { it > 0 }?.let { bytes ->
-                  android.text.format.Formatter.formatShortFileSize(context, bytes)
-                }
               val localAudioFormat = currentAudioFormat
               val localFormatEntity = currentFormatEntity
               val sampleMime = localAudioFormat?.sampleMimeType?.lowercase().orEmpty()
@@ -3483,11 +3493,7 @@ fun BottomSheetPlayer(
                 }
               val bitrateStr = if (rawBitrate > 0) "${rawBitrate / 1000} kbps" else ""
               val infoLine =
-                listOfNotNull(
-                  codecStr.takeIf { it.isNotEmpty() },
-                  bitrateStr.takeIf { it.isNotEmpty() },
-                  sizeStr,
-                )
+                listOfNotNull(codecStr.takeIf { it.isNotEmpty() }, bitrateStr.takeIf { it.isNotEmpty() })
                   .joinToString("  •  ")
               if (infoLine.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))
@@ -3581,15 +3587,15 @@ fun BottomSheetPlayer(
 
             val mainButtonSize =
               when {
-                isNothing && showSeekButtons -> 56.dp
-                isNothing -> 82.dp
-                showSeekButtons -> 58.dp
-                else -> 88.dp
+                isNothing && showSeekButtons -> 60.dp
+                isNothing -> 86.dp
+                showSeekButtons -> 62.dp
+                else -> 92.dp
               }
             val sideTransportSize =
               when {
-                isNothing && showSeekButtons -> 50.dp
-                isNothing -> 64.dp
+                isNothing && showSeekButtons -> 54.dp
+                isNothing -> 68.dp
                 else -> mainButtonSize
               }
             val mainButtonSquircle =

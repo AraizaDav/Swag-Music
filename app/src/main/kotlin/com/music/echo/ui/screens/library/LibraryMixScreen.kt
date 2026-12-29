@@ -52,9 +52,6 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AlbumViewTypeKey
 import echo.music.iad1tya.constants.CONTENT_TYPE_HEADER
 import echo.music.iad1tya.constants.CONTENT_TYPE_PLAYLIST
-import echo.music.iad1tya.constants.GridItemSize
-import echo.music.iad1tya.constants.GridItemsSizeKey
-import echo.music.iad1tya.constants.GridThumbnailHeight
 import echo.music.iad1tya.constants.LibraryViewType
 import echo.music.iad1tya.constants.MixSortDescendingKey
 import echo.music.iad1tya.constants.MixSortType
@@ -112,7 +109,6 @@ fun LibraryMixScreen(
   var viewType by rememberEnumPreference(AlbumViewTypeKey, LibraryViewType.GRID)
   val (sortType, onSortTypeChange) = rememberEnumPreference(MixSortTypeKey, MixSortType.CREATE_DATE)
   val (sortDescending, onSortDescendingChange) = rememberPreference(MixSortDescendingKey, true)
-  val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
 
   val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
@@ -417,64 +413,6 @@ fun LibraryMixScreen(
             }
           }
 
-          if (sortedArtists.isNotEmpty()) {
-            item(
-              key = "artists_header",
-              contentType = CONTENT_TYPE_HEADER,
-            ) {
-              androidx.compose.material3.Text(
-                text = stringResource(R.string.filter_artists),
-                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
-              )
-            }
-
-            items(
-              items = sortedArtists.distinctBy { it.id },
-              key = { "artist_${it.id}" },
-              contentType = { "artist" },
-            ) { item ->
-              ArtistListItem(
-                artist = item,
-                trailingContent = {
-                  IconButton(
-                    onClick = {
-                      menuState.show {
-                        ArtistMenu(
-                          originalArtist = item,
-                          coroutineScope = coroutineScope,
-                          onDismiss = menuState::dismiss,
-                        )
-                      }
-                    },
-                  ) {
-                    Icon(
-                      painter = painterResource(R.drawable.more_vert),
-                      contentDescription = null,
-                    )
-                  }
-                },
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .combinedClickable(
-                      onClick = { navController.navigate("artist/${item.id}") },
-                      onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menuState.show {
-                          ArtistMenu(
-                            originalArtist = item,
-                            coroutineScope = coroutineScope,
-                            onDismiss = menuState::dismiss,
-                          )
-                        }
-                      },
-                    )
-                    .animateItem(),
-              )
-            }
-          }
-
           if (sortedAlbums.isNotEmpty()) {
             item(
               key = "albums_header",
@@ -534,15 +472,70 @@ fun LibraryMixScreen(
               )
             }
           }
+
+          if (sortedArtists.isNotEmpty()) {
+            item(
+              key = "artists_header",
+              contentType = CONTENT_TYPE_HEADER,
+            ) {
+              androidx.compose.material3.Text(
+                text = stringResource(R.string.filter_artists),
+                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+              )
+            }
+
+            items(
+              items = sortedArtists.distinctBy { it.id },
+              key = { "artist_${it.id}" },
+              contentType = { "artist" },
+            ) { item ->
+              ArtistListItem(
+                artist = item,
+                trailingContent = {
+                  IconButton(
+                    onClick = {
+                      menuState.show {
+                        ArtistMenu(
+                          originalArtist = item,
+                          coroutineScope = coroutineScope,
+                          onDismiss = menuState::dismiss,
+                        )
+                      }
+                    },
+                  ) {
+                    Icon(
+                      painter = painterResource(R.drawable.more_vert),
+                      contentDescription = null,
+                    )
+                  }
+                },
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .combinedClickable(
+                      onClick = { navController.navigate("artist/${item.id}") },
+                      onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show {
+                          ArtistMenu(
+                            originalArtist = item,
+                            coroutineScope = coroutineScope,
+                            onDismiss = menuState::dismiss,
+                          )
+                        }
+                      },
+                    )
+                    .animateItem(),
+              )
+            }
+          }
         }
       LibraryViewType.GRID ->
         LazyVerticalGrid(
           state = lazyGridState,
-          columns =
-            GridCells.Adaptive(
-              minSize =
-                GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp,
-            ),
+          // Twelve virtual columns make three playlist/album cards and four artist cards per row.
+          columns = GridCells.Fixed(12),
           contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
           modifier = Modifier.fillMaxSize(),
         ) {
@@ -666,6 +659,7 @@ fun LibraryMixScreen(
               items = allPlaylists,
               key = { "playlist_${it.id}" },
               contentType = { CONTENT_TYPE_PLAYLIST },
+              span = { GridItemSpan(4) },
             ) { playlist ->
               LibraryPlaylistGridItem(
                 navController = navController,
@@ -673,48 +667,6 @@ fun LibraryMixScreen(
                 coroutineScope = coroutineScope,
                 playlist = playlist,
                 modifier = Modifier.animateItem(),
-              )
-            }
-          }
-
-          if (sortedArtists.isNotEmpty()) {
-            item(
-              key = "artists_header",
-              span = { GridItemSpan(maxLineSpan) },
-              contentType = CONTENT_TYPE_HEADER,
-            ) {
-              androidx.compose.material3.Text(
-                text = stringResource(R.string.filter_artists),
-                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
-              )
-            }
-
-            items(
-              items = sortedArtists.distinctBy { it.id },
-              key = { "artist_${it.id}" },
-              contentType = { "artist" },
-            ) { item ->
-              ArtistGridItem(
-                artist = item,
-                fillMaxWidth = true,
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .combinedClickable(
-                      onClick = { navController.navigate("artist/${item.id}") },
-                      onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menuState.show {
-                          ArtistMenu(
-                            originalArtist = item,
-                            coroutineScope = coroutineScope,
-                            onDismiss = menuState::dismiss,
-                          )
-                        }
-                      },
-                    )
-                    .animateItem(),
               )
             }
           }
@@ -737,6 +689,7 @@ fun LibraryMixScreen(
               items = sortedAlbums.distinctBy { it.id },
               key = { "album_${it.id}" },
               contentType = { "album" },
+              span = { GridItemSpan(4) },
             ) { item ->
               AlbumGridItem(
                 album = item,
@@ -754,6 +707,49 @@ fun LibraryMixScreen(
                           AlbumMenu(
                             originalAlbum = item,
                             navController = navController,
+                            onDismiss = menuState::dismiss,
+                          )
+                        }
+                      },
+                    )
+                    .animateItem(),
+              )
+            }
+          }
+
+          if (sortedArtists.isNotEmpty()) {
+            item(
+              key = "artists_header",
+              span = { GridItemSpan(maxLineSpan) },
+              contentType = CONTENT_TYPE_HEADER,
+            ) {
+              androidx.compose.material3.Text(
+                text = stringResource(R.string.filter_artists),
+                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+              )
+            }
+
+            items(
+              items = sortedArtists.distinctBy { it.id },
+              key = { "artist_${it.id}" },
+              contentType = { "artist" },
+              span = { GridItemSpan(3) },
+            ) { item ->
+              ArtistGridItem(
+                artist = item,
+                fillMaxWidth = true,
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .combinedClickable(
+                      onClick = { navController.navigate("artist/${item.id}") },
+                      onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show {
+                          ArtistMenu(
+                            originalArtist = item,
+                            coroutineScope = coroutineScope,
                             onDismiss = menuState::dismiss,
                           )
                         }

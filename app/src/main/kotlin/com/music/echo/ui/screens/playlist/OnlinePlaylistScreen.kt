@@ -957,6 +957,7 @@ private fun OnlinePlaylistHeader(
                   playlistTitle = playlist.title,
                   initialSongs = songs,
                   initialContinuation = continuation,
+                  randomStartWhenShuffled = true,
                 ),
               )
             }

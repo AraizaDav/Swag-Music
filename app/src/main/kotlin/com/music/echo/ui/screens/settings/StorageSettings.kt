@@ -79,9 +79,10 @@ fun StorageSettings(
 
   val context = LocalContext.current
   val database = LocalDatabase.current
+  val playerConnection = LocalPlayerConnection.current
   val imageDiskCache = context.imageLoader.diskCache ?: return
-  val playerCache = LocalPlayerConnection.current?.service?.playerCache ?: return
-  val downloadCache = LocalPlayerConnection.current?.service?.downloadCache ?: return
+  val playerCache = playerConnection?.service?.playerCache ?: return
+  val downloadCache = playerConnection?.service?.downloadCache ?: return
 
   val coroutineScope = rememberCoroutineScope()
   val songCacheString = stringResource(R.string.song_cache).lowercase()
@@ -206,11 +207,7 @@ fun StorageSettings(
       title = stringResource(R.string.clear_all_downloads),
       onDismiss = { clearDownloads = false },
       onConfirm = {
-        androidx.media3.exoplayer.offline.DownloadService.sendRemoveAllDownloads(
-          context,
-          echo.music.iad1tya.playback.ExoDownloadService::class.java,
-          false,
-        )
+        playerConnection?.service?.downloadUtil?.downloadManager?.removeAllDownloads()
         clearDownloads = false
       },
       onCancel = { clearDownloads = false },

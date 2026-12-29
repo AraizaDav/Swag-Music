@@ -30,6 +30,9 @@
     <string name="forgotten_favorites">Forgotten favorites</string>
     <string name="keep_listening">Keep listening</string>
     <string name="home_albums_for_you">Albums for you</string>
+    <string name="about_free_software">ESTA APP FUE HECHA POR Y PARA EL SOFTWARE LIBRE</string>
+    <string name="allow_player_dismiss_swipe">Hide player with swipe down</string>
+    <string name="allow_player_dismiss_swipe_desc">Allow swiping down past the mini player to hide it</string>
     <string name="home_albums_for_you_desc">Show a horizontal row of albums from your recent listening</string>
     <string name="your_youtube_playlists">Your YouTube playlists</string>
     <string name="similar_to">Similar to</string>
