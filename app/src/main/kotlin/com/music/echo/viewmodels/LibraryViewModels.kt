@@ -137,8 +137,14 @@ constructor(
               it.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs)
             }
           SongFilter.DOWNLOADED ->
-            database.downloadedSongs(sortType, descending).map {
-              it.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs)
+            combine(
+              database.downloadedSongs(sortType, descending),
+              downloadUtil.downloads,
+            ) { songs, downloads ->
+              songs
+                .filter { DownloadUtil.isCompletedDownload(it.song.id, downloads) }
+                .filterExplicit(hideExplicit)
+                .filterVideoSongs(hideVideoSongs)
             }
           SongFilter.UPLOADED ->
             database.uploadedSongs(sortType, descending).map {

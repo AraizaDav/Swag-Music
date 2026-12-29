@@ -207,7 +207,7 @@ fun StorageSettings(
       title = stringResource(R.string.clear_all_downloads),
       onDismiss = { clearDownloads = false },
       onConfirm = {
-        playerConnection?.service?.downloadUtil?.downloadManager?.removeAllDownloads()
+        playerConnection?.service?.downloadUtil?.clearAllDownloads()
         clearDownloads = false
       },
       onCancel = { clearDownloads = false },

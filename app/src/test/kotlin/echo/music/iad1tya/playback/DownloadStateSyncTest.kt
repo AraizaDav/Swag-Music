@@ -139,4 +139,25 @@ class DownloadStateSyncTest {
     org.junit.Assert.assertFalse(DownloadUtil.hasDownload("failed", downloads))
     org.junit.Assert.assertFalse(DownloadUtil.hasDownload("missing", downloads))
   }
+
+  @Test
+  fun isCompletedDownloadOnlyMatchesCompletedEntries() {
+    val downloads =
+      mapOf(
+        "completed" to createDownload("completed", Download.STATE_COMPLETED),
+        "queued" to createDownload("queued", Download.STATE_QUEUED),
+        "downloading" to createDownload("downloading", Download.STATE_DOWNLOADING),
+        "removing" to createDownload("removing", Download.STATE_REMOVING),
+        "stopped" to createDownload("stopped", Download.STATE_STOPPED),
+        "failed" to createDownload("failed", Download.STATE_FAILED),
+      )
+
+    org.junit.Assert.assertTrue(DownloadUtil.isCompletedDownload("completed", downloads))
+    org.junit.Assert.assertFalse(DownloadUtil.isCompletedDownload("queued", downloads))
+    org.junit.Assert.assertFalse(DownloadUtil.isCompletedDownload("downloading", downloads))
+    org.junit.Assert.assertFalse(DownloadUtil.isCompletedDownload("removing", downloads))
+    org.junit.Assert.assertFalse(DownloadUtil.isCompletedDownload("stopped", downloads))
+    org.junit.Assert.assertFalse(DownloadUtil.isCompletedDownload("failed", downloads))
+    org.junit.Assert.assertFalse(DownloadUtil.isCompletedDownload("missing", downloads))
+  }
 }

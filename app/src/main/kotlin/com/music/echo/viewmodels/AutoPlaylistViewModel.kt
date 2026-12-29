@@ -18,6 +18,7 @@ import echo.music.iad1tya.db.MusicDatabase
 import echo.music.iad1tya.extensions.filterExplicit
 import echo.music.iad1tya.extensions.filterVideoSongs
 import echo.music.iad1tya.extensions.toEnum
+import echo.music.iad1tya.playback.DownloadUtil
 import echo.music.iad1tya.utils.SyncUtils
 import echo.music.iad1tya.utils.dataStore
 import javax.inject.Inject
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -38,6 +40,7 @@ class AutoPlaylistViewModel
 constructor(
   @ApplicationContext context: Context,
   private val database: MusicDatabase,
+  private val downloadUtil: DownloadUtil,
   savedStateHandle: SavedStateHandle,
   private val syncUtils: SyncUtils,
 ) : ViewModel() {
@@ -96,8 +99,14 @@ constructor(
               it.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs)
             }
           "downloaded" ->
-            database.downloadedSongs(sortType, descending).map {
-              it.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs)
+            combine(
+              database.downloadedSongs(sortType, descending),
+              downloadUtil.downloads,
+            ) { songs, downloads ->
+              songs
+                .filter { DownloadUtil.isCompletedDownload(it.song.id, downloads) }
+                .filterExplicit(hideExplicit)
+                .filterVideoSongs(hideVideoSongs)
             }
           "uploaded" ->
             database.uploadedSongs(sortType, descending).map {

@@ -1200,6 +1200,12 @@ interface DatabaseDao {
   @Query("UPDATE song SET isDownloaded = :downloaded, dateDownload = :date WHERE id = :songId")
   fun updateDownloadedInfo(songId: String, downloaded: Boolean, date: LocalDateTime?)
 
+  @Query("SELECT id FROM song WHERE isDownloaded = 1")
+  fun downloadedSongIds(): List<String>
+
+  @Query("UPDATE song SET isDownloaded = 0, dateDownload = NULL WHERE isDownloaded = 1")
+  fun clearAllDownloadedInfo()
+
   @Transaction
   @Query("SELECT * FROM song WHERE isUploaded = 1 ORDER BY dateDownload")
   fun uploadedSongsByCreateDateAsc(): Flow<List<Song>>

@@ -44,6 +44,7 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +61,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 
@@ -84,6 +87,8 @@ constructor(
   private val songUrlCache = ConcurrentHashMap<String, ResolvedStream>()
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val dbSyncMutex = Mutex()
+  private val clearGeneration = AtomicLong(0L)
 
   val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
@@ -355,32 +360,44 @@ constructor(
                 map.toMutableMap().apply { set(download.request.id, download) }
               }
 
+              val generation = clearGeneration.get()
               scope.launch {
-                when (download.state) {
-                  Download.STATE_COMPLETED -> {
-                    val timestamp = if (download.updateTimeMs > 0) download.updateTimeMs else System.currentTimeMillis()
-                    val downloadDate = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneOffset.UTC)
-                    val title = decodeDownloadTitle(download.request.data)
-                    database.withTransaction {
-                      val rowId =
-                        insert(
-                          SongEntity(
-                            id = download.request.id,
-                            title = title,
-                            dateDownload = downloadDate,
-                            isDownloaded = true,
-                          ),
-                        )
-                      if (rowId == -1L) {
-                        updateDownloadedInfo(download.request.id, true, downloadDate)
+                dbSyncMutex.withLock {
+                  when (download.state) {
+                    Download.STATE_COMPLETED -> {
+                      if (
+                        clearGeneration.get() != generation ||
+                          downloads.value[download.request.id]?.state != Download.STATE_COMPLETED
+                      ) {
+                        return@withLock
+                      }
+                      val timestamp =
+                        if (download.updateTimeMs > 0) download.updateTimeMs
+                        else System.currentTimeMillis()
+                      val downloadDate =
+                        LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneOffset.UTC)
+                      val title = decodeDownloadTitle(download.request.data)
+                      database.withTransaction {
+                        val rowId =
+                          insert(
+                            SongEntity(
+                              id = download.request.id,
+                              title = title,
+                              dateDownload = downloadDate,
+                              isDownloaded = true,
+                            ),
+                          )
+                        if (rowId == -1L) {
+                          updateDownloadedInfo(download.request.id, true, downloadDate)
+                        }
                       }
                     }
+                    Download.STATE_FAILED,
+                    Download.STATE_REMOVING -> {
+                      database.updateDownloadedInfo(download.request.id, false, null)
+                    }
+                    else -> {}
                   }
-                  Download.STATE_FAILED,
-                  Download.STATE_REMOVING -> {
-                    database.updateDownloadedInfo(download.request.id, false, null)
-                  }
-                  else -> {}
                 }
               }
             }
@@ -393,7 +410,9 @@ constructor(
                 map.toMutableMap().apply { remove(download.request.id) }
               }
               scope.launch {
-                database.updateDownloadedInfo(download.request.id, false, null)
+                dbSyncMutex.withLock {
+                  database.updateDownloadedInfo(download.request.id, false, null)
+                }
               }
             }
           },
@@ -408,25 +427,42 @@ constructor(
       }
     }
     downloads.value = result
+    val initialGeneration = clearGeneration.get()
 
     scope.launch(Dispatchers.IO) {
-      result.values.forEach { download ->
-        if (download.state == Download.STATE_COMPLETED) {
-          val timestamp = if (download.updateTimeMs > 0) download.updateTimeMs else System.currentTimeMillis()
-          val downloadDate = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneOffset.UTC)
-          val title = decodeDownloadTitle(download.request.data)
-          database.withTransaction {
-            val rowId =
-              insert(
-                SongEntity(
-                  id = download.request.id,
-                  title = title,
-                  dateDownload = downloadDate,
-                  isDownloaded = true,
-                ),
-              )
-            if (rowId == -1L) {
-              updateDownloadedInfo(download.request.id, true, downloadDate)
+      dbSyncMutex.withLock {
+        val completedDownloads = result.values.filter { it.state == Download.STATE_COMPLETED }
+        val completedIds = completedDownloads.map { it.request.id }.toSet()
+        database.withTransaction {
+          // Clear stale isDownloaded flags left behind by interrupted/missed removals.
+          downloadedSongIds().forEach { songId ->
+            if (songId !in completedIds || clearGeneration.get() != initialGeneration) {
+              updateDownloadedInfo(songId, false, null)
+            }
+          }
+          if (clearGeneration.get() == initialGeneration) {
+            completedDownloads.forEach { download ->
+              if (downloads.value[download.request.id]?.state != Download.STATE_COMPLETED) {
+                return@forEach
+              }
+              val timestamp =
+                if (download.updateTimeMs > 0) download.updateTimeMs
+                else System.currentTimeMillis()
+              val downloadDate =
+                LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneOffset.UTC)
+              val title = decodeDownloadTitle(download.request.data)
+              val rowId =
+                insert(
+                  SongEntity(
+                    id = download.request.id,
+                    title = title,
+                    dateDownload = downloadDate,
+                    isDownloaded = true,
+                  ),
+                )
+              if (rowId == -1L) {
+                updateDownloadedInfo(download.request.id, true, downloadDate)
+              }
             }
           }
         }
@@ -448,6 +484,16 @@ constructor(
   }
 
   fun getDownload(songId: String): Flow<Download?> = downloads.map { it[songId] }
+
+  fun clearAllDownloads() {
+    clearGeneration.incrementAndGet()
+    downloadManager.removeAllDownloads()
+    scope.launch {
+      dbSyncMutex.withLock {
+        database.clearAllDownloadedInfo()
+      }
+    }
+  }
 
   fun release() {
     scope.cancel()
@@ -509,5 +555,9 @@ constructor(
         state == Download.STATE_QUEUED ||
         state == Download.STATE_DOWNLOADING
     }
+
+    /** Returns true if the song has a completed download entry in [downloads]. */
+    fun isCompletedDownload(songId: String, downloads: Map<String, Download>): Boolean =
+      downloads[songId]?.state == Download.STATE_COMPLETED
   }
 }
