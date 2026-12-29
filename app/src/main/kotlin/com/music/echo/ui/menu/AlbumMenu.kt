@@ -85,6 +85,8 @@ import echo.music.iad1tya.ui.component.Material3MenuItemData
 import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
 import echo.music.iad1tya.ui.component.SongListItem
+import echo.music.iad1tya.utils.RecentHomeCollectionType
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -304,15 +306,25 @@ fun AlbumMenu(
                 },
                 text = stringResource(R.string.play),
                 onClick = {
-                  onDismiss()
                   if (songs.isNotEmpty()) {
-                    playerConnection.playQueue(
-                      ListQueue(
-                        title = album.album.title,
-                        items = songs.map(Song::toMediaItem),
-                        sourceKey = "album:${album.album.id}",
-                      ),
-                    )
+                    scope.launch {
+                      context.recordRecentHomeCollection(
+                        RecentHomeCollectionType.ALBUM,
+                        album.id,
+                        album.title,
+                        album.album.thumbnailUrl,
+                      )
+                      playerConnection.playQueue(
+                        ListQueue(
+                          title = album.album.title,
+                          items = songs.map(Song::toMediaItem),
+                          sourceKey = "album:${album.album.id}",
+                        ),
+                      )
+                      onDismiss()
+                    }
+                  } else {
+                    onDismiss()
                   }
                 },
               )
@@ -328,18 +340,28 @@ fun AlbumMenu(
                 },
                 text = stringResource(R.string.shuffle),
                 onClick = {
-                  onDismiss()
                   if (songs.isNotEmpty()) {
-                    album.album.playlistId?.let { playlistId ->
-                      playerConnection.service.getAutomix(playlistId)
+                    scope.launch {
+                      context.recordRecentHomeCollection(
+                        RecentHomeCollectionType.ALBUM,
+                        album.id,
+                        album.title,
+                        album.album.thumbnailUrl,
+                      )
+                      album.album.playlistId?.let { playlistId ->
+                        playerConnection.service.getAutomix(playlistId)
+                      }
+                      playerConnection.playQueue(
+                        ListQueue(
+                          title = album.album.title,
+                          items = songs.shuffled().map(Song::toMediaItem),
+                          sourceKey = "album:${album.album.id}",
+                        ),
+                      )
+                      onDismiss()
                     }
-                    playerConnection.playQueue(
-                      ListQueue(
-                        title = album.album.title,
-                        items = songs.shuffled().map(Song::toMediaItem),
-                        sourceKey = "album:${album.album.id}",
-                      ),
-                    )
+                  } else {
+                    onDismiss()
                   }
                 },
               )

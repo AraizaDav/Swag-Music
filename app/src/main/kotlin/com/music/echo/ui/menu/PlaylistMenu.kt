@@ -72,6 +72,8 @@ import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
 import echo.music.iad1tya.ui.component.PlaylistListItem
 import echo.music.iad1tya.ui.component.TextFieldDialog
+import echo.music.iad1tya.utils.RecentHomeCollectionType
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.rememberPreference
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
@@ -355,15 +357,25 @@ fun PlaylistMenu(
                 },
                 text = stringResource(R.string.play),
                 onClick = {
-                  onDismiss()
                   if (songs.isNotEmpty()) {
-                    playerConnection.playQueue(
-                      ListQueue(
-                        title = playlist.playlist.name,
-                        sourceKey = "local-playlist:${playlist.playlist.id}",
-                        items = songs.map(Song::toMediaItem),
-                      ),
-                    )
+                    coroutineScope.launch {
+                      context.recordRecentHomeCollection(
+                        RecentHomeCollectionType.PLAYLIST,
+                        playlist.playlist.id,
+                        playlist.playlist.name,
+                        playlist.playlist.thumbnailUrl,
+                      )
+                      playerConnection.playQueue(
+                        ListQueue(
+                          title = playlist.playlist.name,
+                          sourceKey = "local-playlist:${playlist.playlist.id}",
+                          items = songs.map(Song::toMediaItem),
+                        ),
+                      )
+                      onDismiss()
+                    }
+                  } else {
+                    onDismiss()
                   }
                 },
               )
@@ -378,15 +390,25 @@ fun PlaylistMenu(
                 },
                 text = stringResource(R.string.shuffle),
                 onClick = {
-                  onDismiss()
                   if (songs.isNotEmpty()) {
-                    playerConnection.playQueue(
-                      ListQueue(
-                        title = playlist.playlist.name,
-                        sourceKey = "local-playlist:${playlist.playlist.id}",
-                        items = songs.shuffled().map(Song::toMediaItem),
-                      ),
-                    )
+                    coroutineScope.launch {
+                      context.recordRecentHomeCollection(
+                        RecentHomeCollectionType.PLAYLIST,
+                        playlist.playlist.id,
+                        playlist.playlist.name,
+                        playlist.playlist.thumbnailUrl,
+                      )
+                      playerConnection.playQueue(
+                        ListQueue(
+                          title = playlist.playlist.name,
+                          sourceKey = "local-playlist:${playlist.playlist.id}",
+                          items = songs.shuffled().map(Song::toMediaItem),
+                        ),
+                      )
+                      onDismiss()
+                    }
+                  } else {
+                    onDismiss()
                   }
                 },
               )

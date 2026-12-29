@@ -579,8 +579,8 @@ fun HomeScreen(
       is Album ->
         AlbumGridItem(
           album = it,
-          isActive = it.id == mediaMetadata?.album?.id,
-          isPlaying = isPlaying,
+          isActive = false,
+          isPlaying = false,
           coroutineScope = scope,
           modifier =
             Modifier.fillMaxWidth()
@@ -675,7 +675,7 @@ fun HomeScreen(
   val ytGridItem: @Composable (YTItem) -> Unit = { item ->
     YouTubeGridItem(
       item = item,
-      isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id),
+      isActive = item !is AlbumItem && item.id == mediaMetadata?.id,
       isPlaying = isPlaying,
       coroutineScope = scope,
       thumbnailRatio = 1f,
@@ -697,22 +697,6 @@ fun HomeScreen(
           }
         } == true)
 
-  val queueTitle by playerConnection.queueTitle.collectAsState()
-  val activeRecentPlaylist =
-    remember(queueTitle, recentHomeItems) {
-      queueTitle
-        ?.takeIf(String::isNotBlank)
-        ?.let { title ->
-          recentHomeItems.filterIsInstance<Playlist>().firstOrNull {
-            it.playlist.name.equals(title, ignoreCase = true) || it.playlist.browseId == title
-          }
-        }
-    }
-  val activeRecentAlbum =
-    remember(mediaMetadata?.album?.id, recentHomeItems, activeRecentPlaylist) {
-      if (activeRecentPlaylist != null) null
-      else recentHomeItems.filterIsInstance<Album>().firstOrNull { it.id == mediaMetadata?.album?.id }
-    }
   val likedSongsShortcut =
     PlaylistItem(
       id = "LM",
@@ -754,14 +738,12 @@ fun HomeScreen(
     }
   }
   val quickAccessItems =
-    remember(recentHomeItems, activeRecentPlaylist, activeRecentAlbum) {
+    remember(recentHomeItems) {
+      val recentItems = recentHomeItems.mapNotNull(::localItemToYTItem)
       buildList {
-        activeRecentPlaylist?.let { localItemToYTItem(it)?.let(::add) }
-        if (activeRecentPlaylist == null) activeRecentAlbum?.let { localItemToYTItem(it)?.let(::add) }
+        recentItems.firstOrNull()?.let(::add)
         add(likedSongsShortcut)
-        recentHomeItems
-          .filterNot { it.id == activeRecentPlaylist?.id || it.id == activeRecentAlbum?.id }
-          .forEach { item -> localItemToYTItem(item)?.let(::add) }
+        addAll(recentItems.drop(1))
       }
         .distinctBy { it.id }
         .take(HomeShortcutCount)
@@ -1033,13 +1015,12 @@ fun HomeScreen(
                     ) {
                       rowItems.forEach { item ->
                         val isActive =
-                          item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id) ||
-                            (item is PlaylistItem && item.title.equals(queueTitle, ignoreCase = true))
+                          item !is AlbumItem && item.id == mediaMetadata?.id
                         HomeShortcutTile(
                           item = item,
                           isPinned = false,
                           isActive = isActive,
-                          isPlaying = isPlaying,
+                          isPlaying = isPlaying && item !is AlbumItem,
                           modifier =
                             Modifier.weight(1f)
                               .clip(RoundedCornerShape(14.dp))
@@ -1112,8 +1093,8 @@ fun HomeScreen(
                   items(albumsForYou.distinctBy { it.id }, key = { it.id }) { album ->
                     AlbumGridItem(
                       album = album,
-                      isActive = album.id == mediaMetadata?.album?.id,
-                      isPlaying = isPlaying,
+                      isActive = false,
+                      isPlaying = false,
                       coroutineScope = scope,
                       forceCrop = true,
                       modifier =

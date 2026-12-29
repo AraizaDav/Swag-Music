@@ -114,9 +114,13 @@ import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
+import echo.music.iad1tya.utils.RecentHomeCollectionType
 import echo.music.iad1tya.utils.listItemShape
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.AlbumViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(
   ExperimentalFoundationApi::class,
@@ -137,6 +141,16 @@ fun AlbumScreen(
   val playerConnection = LocalPlayerConnection.current ?: return
 
   val scope = rememberCoroutineScope()
+  fun recordAlbumAsRecent(albumId: String, title: String, thumbnail: String?) {
+    scope.launch(Dispatchers.IO) {
+      context.recordRecentHomeCollection(
+        RecentHomeCollectionType.ALBUM,
+        albumId,
+        title,
+        thumbnail,
+      )
+    }
+  }
 
   val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -548,8 +562,18 @@ fun AlbumScreen(
                     if (isPlaying && mediaMetadata?.album?.id == albumWithSongs.album.id) {
                       playerConnection.player.pause()
                     } else if (mediaMetadata?.album?.id == albumWithSongs.album.id) {
+                      recordAlbumAsRecent(
+                        albumWithSongs.album.id,
+                        albumWithSongs.album.title,
+                        albumWithSongs.album.thumbnailUrl,
+                      )
                       playerConnection.player.play()
                     } else {
+                      recordAlbumAsRecent(
+                        albumWithSongs.album.id,
+                        albumWithSongs.album.title,
+                        albumWithSongs.album.thumbnailUrl,
+                      )
                       playerConnection.service.getAutomix(playlistId)
                       playerConnection.playQueue(LocalAlbumRadio(albumWithSongs))
                     }
@@ -606,11 +630,21 @@ fun AlbumScreen(
                 }
 
                 echo.music.iad1tya.ui.component.MixPlayButton {
+                  recordAlbumAsRecent(
+                    albumWithSongs.album.id,
+                    albumWithSongs.album.title,
+                    albumWithSongs.album.thumbnailUrl,
+                  )
                   playerConnection.playQueue(LocalAlbumRadio(albumWithSongs))
                 }
 
                 Surface(
                   onClick = {
+                    recordAlbumAsRecent(
+                      albumWithSongs.album.id,
+                      albumWithSongs.album.title,
+                      albumWithSongs.album.thumbnailUrl,
+                    )
                     playerConnection.service.getAutomix(playlistId)
                     playerConnection.playQueue(
                       LocalAlbumRadio(albumWithSongs.copy(songs = albumWithSongs.songs.shuffled())),

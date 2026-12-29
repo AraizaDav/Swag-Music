@@ -30,22 +30,28 @@ import echo.music.iad1tya.constants.HideYoutubeShortsKey
 import echo.music.iad1tya.constants.InnerTubeCookieKey
 import echo.music.iad1tya.constants.QuickPicks
 import echo.music.iad1tya.constants.QuickPicksKey
+import echo.music.iad1tya.constants.RecentHomeCollectionsKey
 import echo.music.iad1tya.constants.RecommendationSource
 import echo.music.iad1tya.constants.RecommendationSourceKey
 import echo.music.iad1tya.constants.ShowHomeCommunityKey
 import echo.music.iad1tya.constants.ShowHomeHeroCarouselKey
 import echo.music.iad1tya.constants.SongSortType
 import echo.music.iad1tya.db.MusicDatabase
-import echo.music.iad1tya.db.RecentHomeItemRef
 import echo.music.iad1tya.db.entities.Album
+import echo.music.iad1tya.db.entities.AlbumEntity
 import echo.music.iad1tya.db.entities.LocalItem
+import echo.music.iad1tya.db.entities.Playlist
+import echo.music.iad1tya.db.entities.PlaylistEntity
 import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.db.entities.SpeedDialItem
 import echo.music.iad1tya.extensions.filterVideoSongs
 import echo.music.iad1tya.extensions.toEnum
 import echo.music.iad1tya.models.SimilarRecommendation
 import echo.music.iad1tya.utils.PodcastProgress
+import echo.music.iad1tya.utils.RecentHomeCollectionRef
+import echo.music.iad1tya.utils.RecentHomeCollectionType
 import echo.music.iad1tya.utils.SyncUtils
+import echo.music.iad1tya.utils.decodeRecentHomeCollections
 import echo.music.iad1tya.utils.dataStore
 import echo.music.iad1tya.utils.filterQuickPickSongs
 import echo.music.iad1tya.utils.get
@@ -89,8 +95,6 @@ data class DailyDiscoverItem(
 
 data class CommunityPlaylistItem(val playlist: PlaylistItem, val songs: List<SongItem>)
 
-private const val RECENT_HOME_ALBUM = "album"
-private const val RECENT_HOME_PLAYLIST = "playlist"
 private const val RECENT_HOME_ITEM_LIMIT = 8
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -628,11 +632,40 @@ constructor(
         .filter { it is Song || it is Album }
   }
 
-  private suspend fun resolveRecentHomeItem(ref: RecentHomeItemRef): LocalItem? =
-    when (ref.itemType) {
-      RECENT_HOME_ALBUM -> database.album(ref.id).first()
-      RECENT_HOME_PLAYLIST -> database.playlist(ref.id).first()
-      else -> null
+  private suspend fun resolveRecentHomeItem(ref: RecentHomeCollectionRef): LocalItem? =
+    when (ref.type) {
+      RecentHomeCollectionType.ALBUM ->
+        database.album(ref.id).first()
+          ?: ref.title?.let { title ->
+            Album(
+              album =
+                AlbumEntity(
+                  id = ref.id,
+                  playlistId = ref.id,
+                  title = title,
+                  thumbnailUrl = ref.thumbnail,
+                  songCount = 0,
+                  duration = 0,
+                ),
+            )
+          }
+      RecentHomeCollectionType.PLAYLIST ->
+        database.playlist(ref.id).first()
+          ?: database.playlistByBrowseId(ref.id).first()
+          ?: ref.title?.let { title ->
+            Playlist(
+              playlist =
+                PlaylistEntity(
+                  id = ref.id,
+                  name = title,
+                  browseId = ref.id,
+                  thumbnailUrl = ref.thumbnail,
+                  isEditable = false,
+                ),
+              songCount = 0,
+              songThumbnails = emptyList(),
+            )
+          }
     }
 
   private suspend fun restoreCachedSnapshot(snapshot: HomeSnapshot) {
@@ -687,12 +720,18 @@ constructor(
   }
 
   private suspend fun observeRecentHomeItems() {
-    val fromTimeStamp = System.currentTimeMillis() - 86400000L * 30
-    database.recentHomeItemRefs(fromTimeStamp, RECENT_HOME_ITEM_LIMIT).collectLatest { refs ->
-      val items =
-        coroutineScope {
-          refs.map { ref -> async { resolveRecentHomeItem(ref) } }.awaitAll().filterNotNull()
-        }
+    context.dataStore.data
+      .map { preferences -> decodeRecentHomeCollections(preferences[RecentHomeCollectionsKey]) }
+      .distinctUntilChanged()
+      .collectLatest { refs ->
+        val items =
+          coroutineScope {
+            refs
+              .take(RECENT_HOME_ITEM_LIMIT)
+              .map { ref -> async { resolveRecentHomeItem(ref) } }
+              .awaitAll()
+              .filterNotNull()
+          }
       recentHomeItems.value = items
     }
   }

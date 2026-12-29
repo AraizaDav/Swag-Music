@@ -148,7 +148,9 @@ import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.PodcastProgress
+import echo.music.iad1tya.utils.RecentHomeCollectionType
 import echo.music.iad1tya.utils.listItemShape
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.OnlinePlaylistViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -941,6 +943,14 @@ private fun OnlinePlaylistHeader(
                 )
               }
             } else if (songs.isNotEmpty()) {
+              coroutineScope.launch(Dispatchers.IO) {
+                context.recordRecentHomeCollection(
+                  RecentHomeCollectionType.PLAYLIST,
+                  playlist.id,
+                  playlist.title,
+                  playlist.thumbnail,
+                )
+              }
               playerConnection.playQueue(
                 YouTubePlaylistQueue(
                   playlistId = playlist.id,
@@ -992,6 +1002,14 @@ private fun OnlinePlaylistHeader(
         if (!playlist.isPodcast) {
           echo.music.iad1tya.ui.component.MixPlayButton {
             if (songs.isNotEmpty()) {
+              coroutineScope.launch(Dispatchers.IO) {
+                context.recordRecentHomeCollection(
+                  RecentHomeCollectionType.PLAYLIST,
+                  playlist.id,
+                  playlist.title,
+                  playlist.thumbnail,
+                )
+              }
               val at = kotlin.random.Random.nextInt(songs.size)
               playerConnection.playQueue(
                 YouTubePlaylistQueue(
@@ -1122,6 +1140,14 @@ private fun OnlinePlaylistHeader(
           checked = false,
           onCheckedChange = {
             if (songs.isNotEmpty()) {
+              coroutineScope.launch(Dispatchers.IO) {
+                context.recordRecentHomeCollection(
+                  RecentHomeCollectionType.PLAYLIST,
+                  playlist.id,
+                  playlist.title,
+                  playlist.thumbnail,
+                )
+              }
               playerConnection.playQueue(
                 YouTubePlaylistQueue(
                   playlistId = playlist.id,

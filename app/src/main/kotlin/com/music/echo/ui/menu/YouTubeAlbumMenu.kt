@@ -73,6 +73,8 @@ import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
 import echo.music.iad1tya.ui.component.SongListItem
 import echo.music.iad1tya.ui.component.YouTubeListItem
+import echo.music.iad1tya.utils.RecentHomeCollectionType
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.reportException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -277,10 +279,18 @@ fun YouTubeAlbumMenu(
                 },
                 text = stringResource(R.string.play),
                 onClick = {
-                  onDismiss()
-                  album?.songs?.let { songs ->
-                    if (songs.isNotEmpty()) {
+                  if (album?.songs.isNullOrEmpty()) {
+                    onDismiss()
+                  } else {
+                    coroutineScope.launch {
+                      context.recordRecentHomeCollection(
+                        RecentHomeCollectionType.ALBUM,
+                        albumItem.id,
+                        albumItem.title,
+                        albumItem.thumbnail,
+                      )
                       playerConnection.playQueue(YouTubeAlbumRadio(albumItem.playlistId))
+                      onDismiss()
                     }
                   }
                 },
@@ -296,10 +306,18 @@ fun YouTubeAlbumMenu(
                 },
                 text = stringResource(R.string.shuffle),
                 onClick = {
-                  onDismiss()
-                  album?.songs?.let { songs ->
-                    if (songs.isNotEmpty()) {
+                  if (album?.songs.isNullOrEmpty()) {
+                    onDismiss()
+                  } else {
+                    coroutineScope.launch {
+                      context.recordRecentHomeCollection(
+                        RecentHomeCollectionType.ALBUM,
+                        albumItem.id,
+                        albumItem.title,
+                        albumItem.thumbnail,
+                      )
                       playerConnection.playQueue(YouTubeAlbumRadio(albumItem.playlistId))
+                      onDismiss()
                     }
                   }
                 },

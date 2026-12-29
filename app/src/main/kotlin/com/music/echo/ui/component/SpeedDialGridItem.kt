@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.music.innertube.YouTube
@@ -24,6 +25,8 @@ import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.ThumbnailCornerRadius
 import echo.music.iad1tya.playback.queues.LocalAlbumRadio
+import echo.music.iad1tya.utils.RecentHomeCollectionType
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.reportException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -38,6 +41,7 @@ fun SpeedDialGridItem(
   isActive: Boolean = false,
   isPlaying: Boolean = false,
 ) {
+  val context = LocalContext.current
   val database = LocalDatabase.current
   val playerConnection = LocalPlayerConnection.current
   val scope = rememberCoroutineScope()
@@ -75,6 +79,12 @@ fun SpeedDialGridItem(
                 .onFailure { reportException(it) }
             }
             albumWithSongs?.let {
+              context.recordRecentHomeCollection(
+                RecentHomeCollectionType.ALBUM,
+                item.id,
+                item.title,
+                item.thumbnail,
+              )
               withContext(Dispatchers.Main) { playerConnection.playQueue(LocalAlbumRadio(it)) }
             }
           }

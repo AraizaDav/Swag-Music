@@ -115,8 +115,10 @@ import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.resize
+import echo.music.iad1tya.utils.RecentHomeCollectionType
 import echo.music.iad1tya.utils.joinByBullet
 import echo.music.iad1tya.utils.makeTimeString
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.rememberEnumPreference
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.utils.reportException
@@ -795,6 +797,7 @@ fun AlbumGridItem(
     },
     badges = badges,
     thumbnailContent = {
+      val context = LocalContext.current
       val database = LocalDatabase.current
       val playerConnection = LocalPlayerConnection.current ?: return@GridItem
       val scope = rememberCoroutineScope()
@@ -812,7 +815,15 @@ fun AlbumGridItem(
           scope.launch {
             val albumWithSongs =
               withContext(Dispatchers.IO) { database.albumWithSongs(album.id).firstOrNull() }
-            albumWithSongs?.let { playerConnection.playQueue(LocalAlbumRadio(it)) }
+            albumWithSongs?.let {
+              context.recordRecentHomeCollection(
+                RecentHomeCollectionType.ALBUM,
+                album.id,
+                album.title,
+                album.album.thumbnailUrl,
+              )
+              playerConnection.playQueue(LocalAlbumRadio(it))
+            }
           }
         },
       )
@@ -1275,6 +1286,7 @@ fun YouTubeGridItem(
     },
     badges = badges,
     thumbnailContent = {
+      val context = LocalContext.current
       val database = LocalDatabase.current
       val playerConnection = LocalPlayerConnection.current ?: return@GridItem
       val scope = rememberCoroutineScope()
@@ -1305,6 +1317,12 @@ fun YouTubeGridItem(
                 .onFailure { reportException(it) }
             }
             albumWithSongs?.let {
+              context.recordRecentHomeCollection(
+                RecentHomeCollectionType.ALBUM,
+                item.id,
+                item.title,
+                item.thumbnail,
+              )
               withContext(Dispatchers.Main) { playerConnection.playQueue(LocalAlbumRadio(it)) }
             }
           }

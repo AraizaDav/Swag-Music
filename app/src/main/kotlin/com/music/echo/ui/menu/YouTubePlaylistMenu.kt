@@ -83,8 +83,10 @@ import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
 import echo.music.iad1tya.ui.component.YouTubeListItem
 import echo.music.iad1tya.ui.utils.resize
+import echo.music.iad1tya.utils.RecentHomeCollectionType
 import echo.music.iad1tya.utils.joinByBullet
 import echo.music.iad1tya.utils.makeTimeString
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.rememberPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -409,8 +411,18 @@ fun YouTubePlaylistMenu(
                     },
                     text = stringResource(R.string.play),
                     onClick = {
-                      playerConnection.playQueue(YouTubeQueue(playEndpoint))
-                      onDismiss()
+                      coroutineScope.launch {
+                        if (!playlist.isPodcast) {
+                          context.recordRecentHomeCollection(
+                            RecentHomeCollectionType.PLAYLIST,
+                            playlist.id,
+                            playlist.title,
+                            playlist.thumbnail,
+                          )
+                        }
+                        playerConnection.playQueue(YouTubeQueue(playEndpoint))
+                        onDismiss()
+                      }
                     },
                   ),
                 )
@@ -428,8 +440,18 @@ fun YouTubePlaylistMenu(
                     },
                     text = stringResource(R.string.shuffle),
                     onClick = {
-                      playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
-                      onDismiss()
+                      coroutineScope.launch {
+                        if (!playlist.isPodcast) {
+                          context.recordRecentHomeCollection(
+                            RecentHomeCollectionType.PLAYLIST,
+                            playlist.id,
+                            playlist.title,
+                            playlist.thumbnail,
+                          )
+                        }
+                        playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
+                        onDismiss()
+                      }
                     },
                   ),
                 )

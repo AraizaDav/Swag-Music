@@ -64,12 +64,6 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-data class RecentHomeItemRef(
-  val id: String,
-  val itemType: String,
-  val lastPlayedAt: Long,
-)
-
 @Dao
 interface DatabaseDao {
   @Transaction
@@ -540,31 +534,6 @@ interface DatabaseDao {
     offset: Int = 0,
     toTimeStamp: Long? = LocalDateTime.now().toInstant(ZoneOffset.UTC).toEpochMilli(),
   ): Flow<List<Album>>
-
-  @Query(
-    """
-    SELECT itemId AS id, itemType, lastPlayedAt
-    FROM (
-      SELECT sam.albumId AS itemId, 'album' AS itemType, MAX(e.timestamp) AS lastPlayedAt
-      FROM event e
-      JOIN song_album_map sam ON sam.songId = e.songId
-      WHERE e.timestamp >= :fromTimeStamp AND sam.albumId IS NOT NULL
-      GROUP BY sam.albumId
-      UNION ALL
-      SELECT psm.playlistId AS itemId, 'playlist' AS itemType, MAX(e.timestamp) AS lastPlayedAt
-      FROM event e
-      JOIN playlist_song_map psm ON psm.songId = e.songId
-      WHERE e.timestamp >= :fromTimeStamp
-      GROUP BY psm.playlistId
-    )
-    ORDER BY lastPlayedAt DESC
-    LIMIT :limit
-    """,
-  )
-  fun recentHomeItemRefs(
-    fromTimeStamp: Long,
-    limit: Int,
-  ): Flow<List<RecentHomeItemRef>>
 
   @Query(
     "SELECT SUM(playTime) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp",

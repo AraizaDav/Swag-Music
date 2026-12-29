@@ -55,7 +55,7 @@ Modifier.liquidGlass(
 ## 3. Components in Detail
 
 ### Home
-* Start with the filter chips and an eight tile, two-column quick access grid. Put the active album or playlist first when it can be identified, then liked songs and recently played library items.
+* Start with the filter chips and an eight tile, two-column quick access grid. Put the most recently explicitly played album or playlist first, then liked songs and the remaining explicit collection recents. Playing an individual track must not promote its parent album or playlist, and Home album tiles do not show a now-playing badge.
 * Render YouTube Music Quick picks as compact song columns inside one rounded container, with cover, title, artist, duration, explicit badge and an overflow menu on each row.
 * Use horizontal carousels for Keep listening and Albums for you. Reuse the existing song and album cards so active playback, artwork, menus and play controls stay consistent with the rest of the app.
 * Artist similarity shelves use the artist avatar and Similar to label in the section header. Forgotten favorites keeps its play all action and adds a section overflow action.

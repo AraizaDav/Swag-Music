@@ -1,12 +1,10 @@
 package echo.music.iad1tya.db
 
 import androidx.room.Room
-import echo.music.iad1tya.db.entities.AlbumEntity
 import echo.music.iad1tya.db.entities.ArtistEntity
 import echo.music.iad1tya.db.entities.Event
 import echo.music.iad1tya.db.entities.PlaylistEntity
 import echo.music.iad1tya.db.entities.PlaylistSongMap
-import echo.music.iad1tya.db.entities.SongAlbumMap
 import echo.music.iad1tya.db.entities.SongArtistMap
 import echo.music.iad1tya.db.entities.SongEntity
 import java.time.Instant
@@ -143,45 +141,4 @@ class WrappedDatabaseQueriesTest {
     assertEquals(2008, dao.getSongById("knownYear")?.song?.year)
   }
 
-  @Test
-  fun recentHomeItemsAreOrderedByLatestPlaybackAndExcludeOlderEvents() = runBlocking {
-    dao.insert(SongEntity(id = "s1", title = "Album One"))
-    dao.insert(SongEntity(id = "s2", title = "Album Two"))
-    dao.insert(SongEntity(id = "s3", title = "Playlist One"))
-    dao.insert(SongEntity(id = "s4", title = "Playlist Two"))
-    dao.insert(
-      AlbumEntity(
-        id = "a1",
-        title = "Album One",
-        songCount = 1,
-        duration = 1,
-      ),
-    )
-    dao.insert(
-      AlbumEntity(
-        id = "a2",
-        title = "Album Two",
-        songCount = 1,
-        duration = 1,
-      ),
-    )
-    dao.insert(SongAlbumMap(songId = "s1", albumId = "a1", index = 0))
-    dao.insert(SongAlbumMap(songId = "s2", albumId = "a2", index = 0))
-    dao.insert(PlaylistEntity(id = "p1", name = "Playlist One", isLocal = true))
-    dao.insert(PlaylistEntity(id = "p2", name = "Playlist Two", isLocal = true))
-    dao.insert(PlaylistSongMap(playlistId = "p1", songId = "s3", position = 0))
-    dao.insert(PlaylistSongMap(playlistId = "p2", songId = "s4", position = 0))
-
-    dao.insert(Event(songId = "s1", timestamp = dt(2025, 12, 31), playTime = 100L))
-    dao.insert(Event(songId = "s2", timestamp = dt(2026, 1, 2), playTime = 100L))
-    dao.insert(Event(songId = "s3", timestamp = dt(2026, 1, 3), playTime = 100L))
-    dao.insert(Event(songId = "s4", timestamp = dt(2026, 1, 4), playTime = 100L))
-
-    val refs = dao.recentHomeItemRefs(ts(2026, 1, 1, 0), 8).first()
-
-    assertEquals(
-      listOf("playlist:p2", "playlist:p1", "album:a2"),
-      refs.map { "${it.itemType}:${it.id}" },
-    )
-  }
 }

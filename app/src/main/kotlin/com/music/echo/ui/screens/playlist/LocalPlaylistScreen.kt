@@ -159,9 +159,11 @@ import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
+import echo.music.iad1tya.utils.RecentHomeCollectionType
 import echo.music.iad1tya.utils.launchSafely
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.utils.makeTimeString
+import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.rememberEnumPreference
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.utils.reportException
@@ -1280,6 +1282,16 @@ fun LocalPlaylistHeader(
     ) {
       TextButton(
         onClick = {
+          if (songs.isNotEmpty()) {
+            scope.launch(Dispatchers.IO) {
+              context.recordRecentHomeCollection(
+                RecentHomeCollectionType.PLAYLIST,
+                playlist.playlist.id,
+                playlist.playlist.name,
+                playlist.playlist.thumbnailUrl,
+              )
+            }
+          }
           playerConnection.playQueue(
             ListQueue(
               title = playlist.playlist.name,
@@ -1315,6 +1327,16 @@ fun LocalPlaylistHeader(
       }
 
       echo.music.iad1tya.ui.component.MixPlayButton {
+        if (songs.isNotEmpty()) {
+          scope.launch(Dispatchers.IO) {
+            context.recordRecentHomeCollection(
+              RecentHomeCollectionType.PLAYLIST,
+              playlist.playlist.id,
+              playlist.playlist.name,
+              playlist.playlist.thumbnailUrl,
+            )
+          }
+        }
         playerConnection.playQueue(
           ListQueue(
             title = playlist.playlist.name,
@@ -1330,6 +1352,16 @@ fun LocalPlaylistHeader(
 
       TextButton(
         onClick = {
+          if (songs.isNotEmpty()) {
+            scope.launch(Dispatchers.IO) {
+              context.recordRecentHomeCollection(
+                RecentHomeCollectionType.PLAYLIST,
+                playlist.playlist.id,
+                playlist.playlist.name,
+                playlist.playlist.thumbnailUrl,
+              )
+            }
+          }
           playerConnection.playQueue(
             ListQueue(
               title = playlist.playlist.name,
