@@ -174,9 +174,15 @@ import kotlinx.coroutines.launch
 
 private fun NavController.navigateToPlaylistItem(playlist: PlaylistItem) {
   when (val playlistId = playlist.id.removePrefix("VL")) {
-    "LM" -> navigate("auto_playlist/liked")
-    "SE" -> navigate("auto_playlist/downloaded")
-    else -> onlinePlaylistRoute(playlistId)?.let { navigate(it) }
+    "LM", PlaylistEntity.LIKED_PLAYLIST_ID -> navigate("auto_playlist/liked")
+    "SE", PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> navigate("auto_playlist/downloaded")
+    else -> {
+      if (playlistId.startsWith("LP") || playlistId.startsWith("SPOTIFY_PLAYLIST_") || playlistId.startsWith("generated_")) {
+        navigate("local_playlist/$playlistId")
+      } else {
+        onlinePlaylistRoute(playlistId)?.let { navigate(it) }
+      }
+    }
   }
 }
 
@@ -196,6 +202,10 @@ private fun isQuickPicksTitle(title: String?, localizedTitle: String): Boolean =
 
 sealed class HomeSection(val id: String, val baseWeight: Int) {
   data object QuickAccess : HomeSection("quick_access", 100)
+
+  data object DownloadedAlbums : HomeSection("downloaded_albums", 89)
+
+  data object DownloadedPlaylists : HomeSection("downloaded_playlists", 88)
 
   data object KeepListening : HomeSection("keep_listening", 90)
 
@@ -472,6 +482,9 @@ fun HomeScreen(
   val keepListeningSongs by viewModel.keepListeningSongs.collectAsState()
   val albumsForYou by viewModel.albumsForYou.collectAsState()
   val recentHomeItems by viewModel.recentHomeItems.collectAsState()
+  val downloadedAlbums by viewModel.downloadedAlbums.collectAsState()
+  val downloadedPlaylists by viewModel.downloadedPlaylists.collectAsState()
+  val isOnline by viewModel.isOnline.collectAsState()
   val accountPlaylists by viewModel.accountPlaylists.collectAsState()
   val homePage by viewModel.homePage.collectAsState()
   val explorePage by viewModel.explorePage.collectAsState()
@@ -776,6 +789,9 @@ fun HomeScreen(
 
   val homeSections =
     remember(
+      isOnline,
+      downloadedAlbums,
+      downloadedPlaylists,
       randomizeHomeOrder,
       randomSeed,
       quickAccessItems,
@@ -817,6 +833,8 @@ fun HomeScreen(
       // Home.
       if (selectedChip == null) {
         list.add(HomeSection.QuickAccess)
+        if (downloadedAlbums.isNotEmpty()) list.add(HomeSection.DownloadedAlbums)
+        if (downloadedPlaylists.isNotEmpty()) list.add(HomeSection.DownloadedPlaylists)
         if (keepListeningSongs.isNotEmpty()) list.add(HomeSection.KeepListening)
         if (showAlbumsForYou && albumsForYou.isNotEmpty()) list.add(HomeSection.AlbumsForYou)
         if (
@@ -853,6 +871,8 @@ fun HomeScreen(
         } else {
           list.associateWith { section ->
             when (section) {
+              HomeSection.DownloadedAlbums -> 990
+              HomeSection.DownloadedPlaylists -> 980
               HomeSection.KeepListening -> 950
               HomeSection.AlbumsForYou -> 900
               HomeSection.MadeForYou -> 900
@@ -872,6 +892,8 @@ fun HomeScreen(
       list.sortedByDescending { section ->
         when (section) {
           HomeSection.QuickAccess -> 20000
+          HomeSection.DownloadedAlbums -> 19000
+          HomeSection.DownloadedPlaylists -> 18000
           is HomeSection.HomePageSection ->
             when {
               isQuickPicksTitle(
@@ -1077,6 +1099,100 @@ fun HomeScreen(
                   }
                 }
               }
+            }
+            HomeSection.DownloadedAlbums -> {
+              downloadedAlbums
+                .takeIf { it.isNotEmpty() }
+                ?.let { albums ->
+                  item(key = "downloaded_albums_title") {
+                    NavigationTitle(
+                      title = stringResource(R.string.filter_downloaded) + " " + stringResource(R.string.albums),
+                      modifier = Modifier.animateItem(),
+                    )
+                  }
+                  item(key = "downloaded_albums_list") {
+                    LazyRow(
+                      contentPadding =
+                        WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
+                      horizontalArrangement = Arrangement.spacedBy(12.dp),
+                      modifier = Modifier.animateItem(),
+                    ) {
+                      items(albums.distinctBy { it.id }, key = { it.id }) { album ->
+                        AlbumGridItem(
+                          album = album,
+                          isActive = false,
+                          isPlaying = false,
+                          coroutineScope = scope,
+                          forceCrop = true,
+                          modifier =
+                            Modifier.width(188.dp).combinedClickable(
+                              onClick = { navController.navigate("album/${album.id}") },
+                              onLongClick = {
+                                menuState.show {
+                                  AlbumMenu(album, navController, menuState::dismiss)
+                                }
+                              },
+                            ),
+                        )
+                      }
+                    }
+                  }
+                }
+            }
+            HomeSection.DownloadedPlaylists -> {
+              downloadedPlaylists
+                .takeIf { it.isNotEmpty() }
+                ?.let { playlists ->
+                  item(key = "downloaded_playlists_title") {
+                    NavigationTitle(
+                      title = stringResource(R.string.filter_downloaded) + " " + stringResource(R.string.playlists),
+                      modifier = Modifier.animateItem(),
+                    )
+                  }
+                  item(key = "downloaded_playlists_list") {
+                    LazyRow(
+                      contentPadding =
+                        WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
+                      horizontalArrangement = Arrangement.spacedBy(12.dp),
+                      modifier = Modifier.animateItem(),
+                    ) {
+                      items(playlists.distinctBy { it.id }, key = { it.id }) { playlist ->
+                        PlaylistGridItem(
+                          playlist = playlist,
+                          modifier =
+                            Modifier.width(188.dp).combinedClickable(
+                              onClick = {
+                                if (
+                                  playlist.id == "downloaded" ||
+                                    playlist.id == PlaylistEntity.DOWNLOADED_PLAYLIST_ID ||
+                                    playlist.id == "SE"
+                                ) {
+                                  navController.navigate("auto_playlist/downloaded")
+                                } else {
+                                  navController.navigate("local_playlist/${playlist.id}")
+                                }
+                              },
+                              onLongClick = {
+                                if (
+                                  playlist.id != "downloaded" &&
+                                    playlist.id != PlaylistEntity.DOWNLOADED_PLAYLIST_ID &&
+                                    playlist.id != "SE"
+                                ) {
+                                  menuState.show {
+                                    PlaylistMenu(
+                                      playlist = playlist,
+                                      coroutineScope = scope,
+                                      onDismiss = menuState::dismiss,
+                                    )
+                                  }
+                                }
+                              },
+                            ),
+                        )
+                      }
+                    }
+                  }
+                }
             }
             HomeSection.KeepListening -> {
               item(key = "keep_listening_title") {

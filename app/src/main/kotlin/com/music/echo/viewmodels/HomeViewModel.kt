@@ -47,6 +47,7 @@ import echo.music.iad1tya.db.entities.SpeedDialItem
 import echo.music.iad1tya.extensions.filterVideoSongs
 import echo.music.iad1tya.extensions.toEnum
 import echo.music.iad1tya.models.SimilarRecommendation
+import echo.music.iad1tya.utils.NetworkConnectivityObserver
 import echo.music.iad1tya.utils.PodcastProgress
 import echo.music.iad1tya.utils.RecentHomeCollectionRef
 import echo.music.iad1tya.utils.RecentHomeCollectionType
@@ -106,11 +107,32 @@ constructor(
   val database: MusicDatabase,
   val syncUtils: SyncUtils,
   val loadSpotifyRecommendationsUseCase: LoadSpotifyRecommendationsUseCase,
+  val networkConnectivityObserver: NetworkConnectivityObserver,
 ) : ViewModel() {
   private val homeSnapshotStore = HomeSnapshotStore(context)
   val isRefreshing = MutableStateFlow(false)
   val isLoading = MutableStateFlow(false)
   val isRandomizing = MutableStateFlow(false)
+
+  val isOnline: StateFlow<Boolean> =
+    networkConnectivityObserver.networkStatus
+      .stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        networkConnectivityObserver.isCurrentlyConnected(),
+      )
+
+  val downloadedAlbums: StateFlow<List<Album>> =
+    database
+      .downloadedAlbums()
+      .flowOn(Dispatchers.IO)
+      .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+  val downloadedPlaylists: StateFlow<List<Playlist>> =
+    database
+      .downloadedPlaylists()
+      .flowOn(Dispatchers.IO)
+      .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
   private val quickPicksEnum =
     context.dataStore.data

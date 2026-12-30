@@ -32,7 +32,8 @@
     "Mix (Beta), Smart Crossmix made real: transitions mixed like a DJ on one audio stream and one sample clock, so beats line up the same on any phone. Automatic style: the songs to come are analyzed ahead (Beat This! beats and bars, phrases, voices), the next song lands on the first beat of a bar, stretched to the same tempo, its drop where the outgoing phrase ends, basslines swapped with EQ, then back to its own tempo and the player takes over on the same sample. Manual styles (Smooth Blend, Bass Swap, Echo Fade, Filter Sweep, Energy Lift, Chill Drop, Tape Stop) and the length preset are rendered by the same engine, beat-aligned where both songs have a beat. Turned on per playlist, album or radio (on its page or in the queue); optional: play next the song that mixes best. Plain crossfade stays a global setting",
     "Share as card: song menus (player, library, YouTube) get a new \"Share as card\" action that makes a 9:16 card from the cover art and colors, shared either as a still PNG image or as an animated looping GIF (moving glow, floating cover, equalizer bars) with a live preview",
     "Search: a Top results section with what the search is most likely for, of any kind, then the sections by kind with the most relevant first; results are asked for while typing, so they open ready",
-    "Launch intro: opening the app from its icon plays a short Echo logo intro with sound that fades into the app; tap or press back to skip it, and turn it off under Settings → Appearance → Launch intro. Its sound stays off while music plays or the phone is on silent"
+    "Launch intro: opening the app from its icon plays a short Echo logo intro with sound that fades into the app; tap or press back to skip it, and turn it off under Settings → Appearance → Launch intro. Its sound stays off while music plays or the phone is on silent",
+    "Home: when offline (no internet connection), display downloaded albums and downloaded playlists directly below the recents mosaic while keeping the mosaic visible at all times."
   ],
   "bug_fixes": [
     "Downloads: clear database isDownloaded flags immediately on Clear all downloads, reconcile stale flags against Media3's download index on startup, serialize download DB writes to avoid completion/removal races, and filter the Library Downloaded pill and Downloaded auto-playlist by live completed download state.",
@@ -75,7 +76,8 @@
     "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)",
     "Mix (Beta): bound background look-ahead analysis on battery, metered networks, low battery, thermal pressure, and low OS memory; shrink ONNX CPU memory arenas after inference, lazily load/release Beat This! models, trim image/render buffers on memory pressure, serialize active beat-analysis jobs, propagate cancellation into Beat This! / Silero VAD inference, and reuse Silero buffers with early vocal-head exit to eliminate severe battery, data, and 2 GB+ RAM drain / background kills (#1135)",
     "Video: the app follows auto-rotate again after returning from the video screen (#1097)",
-    "Playback: keep Play Next advancing to upcoming shuffled tracks instead of replaying previously played songs, and preserve existing shuffle order when adding songs to the queue"
+    "Playback: keep Play Next advancing to upcoming shuffled tracks instead of replaying previously played songs, and preserve existing shuffle order when adding songs to the queue",
+    "Home: fix playlist mosaic navigation opening black/empty screen by correctly identifying local and auto playlist routes for stored items."
   ],
   "contributors": [
     "PurveshShinde"

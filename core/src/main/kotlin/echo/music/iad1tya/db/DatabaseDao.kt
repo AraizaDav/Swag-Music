@@ -1197,6 +1197,28 @@ interface DatabaseDao {
   @Query("SELECT * FROM song WHERE isDownloaded = 1 ORDER BY totalPlayTime")
   fun downloadedSongsByPlayTimeAsc(): Flow<List<Song>>
 
+  @Transaction
+  @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
+  @Query(
+    "SELECT * FROM album WHERE EXISTS(SELECT 1 FROM song WHERE song.albumId = album.id AND song.isDownloaded = 1) ORDER BY title",
+  )
+  fun downloadedAlbums(): Flow<List<Album>>
+
+  @Transaction
+  @Query(
+    """
+        SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount 
+        FROM playlist 
+        WHERE EXISTS(
+          SELECT 1 FROM playlist_song_map 
+          JOIN song ON playlist_song_map.songId = song.id 
+          WHERE playlist_song_map.playlistId = playlist.id AND song.isDownloaded = 1
+        ) 
+        ORDER BY name
+    """,
+  )
+  fun downloadedPlaylists(): Flow<List<Playlist>>
+
   @Query("UPDATE song SET isDownloaded = :downloaded, dateDownload = :date WHERE id = :songId")
   fun updateDownloadedInfo(songId: String, downloaded: Boolean, date: LocalDateTime?)
 
