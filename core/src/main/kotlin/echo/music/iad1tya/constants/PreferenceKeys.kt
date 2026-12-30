@@ -76,6 +76,9 @@ val SwipeToSongKey = booleanPreferencesKey("SwipeToSong")
 val SwipeToRemoveSongKey = booleanPreferencesKey("SwipeToRemoveSong")
 val UseNewPlayerDesignKey = booleanPreferencesKey("useNewPlayerDesign")
 val UseNewMiniPlayerDesignKey = booleanPreferencesKey("useNewMiniPlayerDesign")
+val MiniPlayerDesignKey = stringPreferencesKey("miniPlayerDesign")
+
+enum class MiniPlayerDesign { MODERN, CLASSIC, DOCKED }
 val ShowCodecOnPlayerKey = booleanPreferencesKey("showCodecOnPlayer")
 val HidePlayerSliderKey = booleanPreferencesKey("hidePlayerSlider")
 val HidePlayerThumbnailKey = booleanPreferencesKey("hidePlayerThumbnail")

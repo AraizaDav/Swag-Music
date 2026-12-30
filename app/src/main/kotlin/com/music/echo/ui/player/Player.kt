@@ -67,6 +67,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -2494,7 +2495,7 @@ fun BottomSheetPlayer(
             if (showLyrics) {
               Box(
                 modifier =
-                  Modifier.size(40.dp)
+                  Modifier.requiredSize(40.dp)
                     .clip(legacyShape)
                     .background(legacyBg)
                     .then(legacyBorder)
@@ -2516,7 +2517,7 @@ fun BottomSheetPlayer(
             } else {
               Box(
                 modifier =
-                  Modifier.size(40.dp)
+                  Modifier.requiredSize(40.dp)
                     .clip(legacyShape)
                     .background(legacyBg)
                     .then(legacyBorder)
@@ -2549,7 +2550,7 @@ fun BottomSheetPlayer(
 
             Box(
               modifier =
-                Modifier.size(40.dp)
+                Modifier.requiredSize(40.dp)
                   .clip(legacyShape)
                   .background(
                     if (isDisliked)
@@ -2591,7 +2592,7 @@ fun BottomSheetPlayer(
               val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
               Box(
                 modifier =
-                  Modifier.size(40.dp)
+                  Modifier.requiredSize(40.dp)
                     .clip(legacyShape)
                     .background(legacyBg)
                     .then(legacyBorder)
@@ -2621,7 +2622,7 @@ fun BottomSheetPlayer(
             } else {
               Box(
                 modifier =
-                  Modifier.size(40.dp)
+                  Modifier.requiredSize(40.dp)
                     .clip(legacyShape)
                     .background(legacyBg)
                     .then(
@@ -4432,7 +4433,7 @@ fun MoreActionsButton(
 
   Box(
     modifier =
-      Modifier.size(40.dp).clip(RoundedCornerShape(24.dp)).background(textButtonColor).clickable {
+      Modifier.requiredSize(40.dp).clip(RoundedCornerShape(24.dp)).background(textButtonColor).clickable {
         menuState.show {
           PlayerMenu(
             mediaMetadata = mediaMetadata,
@@ -4468,7 +4469,7 @@ private fun PlayerMoreMenuButton(
   Box(
     contentAlignment = Alignment.Center,
     modifier =
-      Modifier.size(40.dp).clip(RoundedCornerShape(24.dp)).background(textButtonColor).clickable {
+      Modifier.requiredSize(40.dp).clip(RoundedCornerShape(24.dp)).background(textButtonColor).clickable {
         menuState.show {
           PlayerMenu(
             mediaMetadata = mediaMetadata,

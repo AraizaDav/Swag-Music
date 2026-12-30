@@ -751,6 +751,12 @@
     <string name="max_image_cache_size_desc">Gestiona el límite de caché para imágenes</string>
     <string name="max_song_cache_size_desc">Gestiona el límite de caché para canciones</string>
     <string name="mini_player_desc">Gestiona los ajustes del minirreproductor</string>
+  <string name="mini_player_design">Estilo del minirreproductor</string>
+  <string name="mini_player_design_modern">Moderno</string>
+  <string name="mini_player_design_classic">Clásico</string>
+  <string name="mini_player_design_docked">Cápsula acoplada</string>
+  <string name="missing_downloads_title">Descargas pendientes (%1$d)</string>
+  <string name="missing_downloads_retry">Reintentar pendientes</string>
     <string name="miniplayer_background_style_desc">Gestiona el estilo de fondo del minirreproductor</string>
     <string name="misc_desc">Ajustes adicionales y misceláneos</string>
     <string name="more_content_desc">Explorar más contenido relacionado</string>

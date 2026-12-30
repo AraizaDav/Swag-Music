@@ -78,6 +78,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
+import androidx.datastore.preferences.core.edit
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,6 +143,7 @@ import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.ui.component.ActionPromptDialog
 import echo.music.iad1tya.ui.component.CollectionDownloadButton
+import echo.music.iad1tya.ui.component.CollectionMissingDownloadsButton
 import echo.music.iad1tya.ui.component.DefaultDialog
 import echo.music.iad1tya.ui.component.DraggableScrollbar
 import echo.music.iad1tya.ui.component.EmptyPlaceholder
@@ -162,6 +164,7 @@ import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.RecentHomeCollectionType
+import echo.music.iad1tya.utils.dataStore
 import echo.music.iad1tya.utils.launchSafely
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.utils.makeTimeString
@@ -918,8 +921,9 @@ fun LocalPlaylistHeader(
   val playlistLength = remember(songs) { songs.fastSumBy { it.song.song.duration } }
 
   val downloadUtil = LocalDownloadUtil.current
+  val downloadSnapshot by downloadUtil.downloads.collectAsState()
   var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
-  val (autoDownloadPlaylistIds, onAutoDownloadPlaylistIdsChange) =
+  val autoDownloadPlaylistIds by
     rememberPreference(AutoDownloadPlaylistsKey, emptySet<String>())
 
   val liked = playlist.playlist.bookmarkedAt != null
@@ -1345,6 +1349,21 @@ fun LocalPlaylistHeader(
           )
         },
       )
+      CollectionMissingDownloadsButton(
+        songs = songs.map { it.song.song.title to it.song.id },
+        downloads = downloadSnapshot,
+        onRetry = {
+          downloadUtil.enqueueMissingDownloads(
+            context,
+            songs.map { row ->
+              DownloadRequest.Builder(row.song.id, row.song.id.toUri())
+                .setCustomCacheKey(row.song.id)
+                .setData(row.song.song.title.toByteArray())
+                .build()
+            },
+          )
+        },
+      )
 
       TextButton(
         onClick = {
@@ -1407,20 +1426,24 @@ fun LocalPlaylistHeader(
               downloadState = downloadState,
               autoDownloadEnabled = playlist.id in autoDownloadPlaylistIds,
               onAutoDownloadChanged = { enabled ->
-                val updatedIds =
-                  if (enabled) autoDownloadPlaylistIds + playlist.id
-                  else autoDownloadPlaylistIds - playlist.id
-                onAutoDownloadPlaylistIdsChange(updatedIds)
-                if (enabled) {
-                  downloadUtil.enqueueMissingDownloads(
-                    context,
-                    songs.map { row ->
-                      DownloadRequest.Builder(row.song.id, row.song.id.toUri())
-                        .setCustomCacheKey(row.song.id)
-                        .setData(row.song.song.title.toByteArray())
-                        .build()
-                    },
-                  )
+                scope.launch(Dispatchers.IO) {
+                  context.dataStore.edit { preferences ->
+                    val playlistIds =
+                      preferences[AutoDownloadPlaylistsKey].orEmpty().toMutableSet()
+                    if (enabled) playlistIds.add(playlist.id) else playlistIds.remove(playlist.id)
+                    preferences[AutoDownloadPlaylistsKey] = playlistIds
+                  }
+                  if (enabled) {
+                    downloadUtil.enqueueMissingDownloads(
+                      context,
+                      songs.map { row ->
+                        DownloadRequest.Builder(row.song.id, row.song.id.toUri())
+                          .setCustomCacheKey(row.song.id)
+                          .setData(row.song.song.title.toByteArray())
+                          .build()
+                      },
+                    )
+                  }
                 }
               },
               onEdit = onShowEditDialog,

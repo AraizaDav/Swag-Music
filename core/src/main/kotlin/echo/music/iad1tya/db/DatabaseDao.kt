@@ -1206,13 +1206,23 @@ interface DatabaseDao {
         SELECT 1 FROM sorted_song_album_map
         WHERE sorted_song_album_map.albumId = album.id
       )
-      AND NOT EXISTS(
-        SELECT 1 FROM sorted_song_album_map
+      AND (
+        SELECT SUM(
+          CASE
+            WHEN COALESCE(song.isDownloaded, 0) = 1
+              OR COALESCE(song.id, '') LIKE 'content://%'
+              OR COALESCE(song.id, '') LIKE 'file://%'
+              OR COALESCE(song.id, '') LIKE 'android.resource://%'
+            THEN 1 ELSE 0
+          END
+        ) * 100
+        FROM sorted_song_album_map
         LEFT JOIN song ON song.id = sorted_song_album_map.songId
         WHERE sorted_song_album_map.albumId = album.id
-          AND COALESCE(song.isDownloaded, 0) = 0
-          AND COALESCE(song.id, '') NOT LIKE 'content://%'
-          AND COALESCE(song.id, '') NOT LIKE 'file://%'
+      ) >= (
+        SELECT COUNT(*) * 92
+        FROM sorted_song_album_map
+        WHERE sorted_song_album_map.albumId = album.id
       )
       ORDER BY title
     """,
@@ -1228,26 +1238,38 @@ interface DatabaseDao {
           SELECT 1 FROM playlist_song_map
           WHERE playlist_song_map.playlistId = playlist.id
         )
-        AND NOT EXISTS(
-          SELECT 1 FROM playlist_song_map
+        AND (
+          SELECT SUM(
+            CASE
+              WHEN COALESCE(song.isDownloaded, 0) = 1
+                OR COALESCE(song.id, '') LIKE 'content://%'
+                OR COALESCE(song.id, '') LIKE 'file://%'
+                OR COALESCE(song.id, '') LIKE 'android.resource://%'
+              THEN 1 ELSE 0
+            END
+          ) * 100
+          FROM playlist_song_map
           LEFT JOIN song ON playlist_song_map.songId = song.id
           WHERE playlist_song_map.playlistId = playlist.id
-            AND COALESCE(song.isDownloaded, 0) = 0
-            AND COALESCE(song.id, '') NOT LIKE 'content://%'
-            AND COALESCE(song.id, '') NOT LIKE 'file://%'
+        ) >= (
+          SELECT COUNT(*) * 92
+          FROM playlist_song_map
+          WHERE playlist_song_map.playlistId = playlist.id
         )
         ORDER BY name
     """,
   )
   fun downloadedPlaylists(): Flow<List<Playlist>>
 
-  @Query("UPDATE song SET isDownloaded = :downloaded, dateDownload = :date WHERE id = :songId")
+  @Query(
+    "UPDATE song SET isDownloaded = :downloaded, dateDownload = :date WHERE id = :songId AND isLocal = 0",
+  )
   fun updateDownloadedInfo(songId: String, downloaded: Boolean, date: LocalDateTime?)
 
   @Query("SELECT id FROM song WHERE isDownloaded = 1")
   fun downloadedSongIds(): List<String>
 
-  @Query("UPDATE song SET isDownloaded = 0, dateDownload = NULL WHERE isDownloaded = 1")
+  @Query("UPDATE song SET isDownloaded = 0, dateDownload = NULL WHERE isDownloaded = 1 AND isLocal = 0")
   fun clearAllDownloadedInfo()
 
   @Transaction

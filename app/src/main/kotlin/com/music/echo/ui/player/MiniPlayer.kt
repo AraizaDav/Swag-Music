@@ -107,6 +107,8 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.CropAlbumArtKey
 import echo.music.iad1tya.constants.DarkModeKey
 import echo.music.iad1tya.constants.MiniPlayerBackgroundStyleKey
+import echo.music.iad1tya.constants.MiniPlayerDesign
+import echo.music.iad1tya.constants.MiniPlayerDesignKey
 import echo.music.iad1tya.constants.MiniPlayerHeight
 import echo.music.iad1tya.constants.PlayerBackgroundStyle
 import echo.music.iad1tya.constants.PureBlackKey
@@ -195,11 +197,18 @@ fun MiniPlayer(
   onClick: () -> Unit = {},
 ) {
   val useNewMiniPlayerDesign by rememberPreference(UseNewMiniPlayerDesignKey, true)
+  val (miniPlayerDesignPref) = rememberPreference(MiniPlayerDesignKey, "")
+  val miniPlayerDesign =
+    remember(miniPlayerDesignPref, useNewMiniPlayerDesign) {
+      miniPlayerDesignPref.takeIf { it.isNotBlank() }?.let { value ->
+        MiniPlayerDesign.entries.firstOrNull { it.name == value }
+      } ?: if (useNewMiniPlayerDesign) MiniPlayerDesign.MODERN else MiniPlayerDesign.CLASSIC
+    }
 
   val (useFloatingNavBar) = rememberPreference(UseFloatingNavBarKey, defaultValue = false)
   val progressState = remember { ProgressState(positionState, durationState) }
 
-  if (useFloatingNavBar) {
+  if (useFloatingNavBar || miniPlayerDesign == MiniPlayerDesign.DOCKED) {
     val isNothing = MaterialTheme.isNothingTheme
     val tokens = MaterialTheme.nothing
     val isCyberpunk = MaterialTheme.isCyberpunkTheme
@@ -285,7 +294,7 @@ fun MiniPlayer(
         modifier = Modifier.fillMaxWidth().then(tabBarContentModifier),
       )
     }
-  } else if (useNewMiniPlayerDesign) {
+  } else if (miniPlayerDesign == MiniPlayerDesign.MODERN) {
     NewMiniPlayer(
       progressState = progressState,
       isInlineWithNav = isInlineWithNav,

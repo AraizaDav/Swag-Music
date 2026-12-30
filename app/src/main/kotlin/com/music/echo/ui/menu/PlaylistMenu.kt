@@ -85,6 +85,7 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -117,9 +118,10 @@ fun PlaylistMenu(
         preferences[AutoDownloadPlaylistsKey] = playlistIds
       }
       if (enabled) {
+        val currentSongs = database.playlistSongs(playlist.id).first().map { it.song }
         downloadUtil.enqueueMissingDownloads(
           context,
-          songs.map { song ->
+          currentSongs.map { song ->
             DownloadRequest.Builder(song.id, song.id.toUri())
               .setCustomCacheKey(song.id)
               .setData(song.song.title.toByteArray())

@@ -2,6 +2,7 @@ package echo.music.iad1tya.viewmodels
 
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -26,6 +27,8 @@ import java.util.zip.ZipEntry
 import javax.inject.Inject
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -82,6 +85,7 @@ constructor(
 
   suspend fun restore(context: Context, uri: Uri) =
     withContext(Dispatchers.IO) {
+      var restoreAccepted = false
       runCatching {
         Timber.tag("RESTORE").i("Starting restore from URI: $uri")
         context.applicationContext.contentResolver.openInputStream(uri)?.use { raw ->
@@ -109,12 +113,29 @@ constructor(
                     inputStream.copyTo(outputStream)
                   }
 
-                  var backupVersion = 0
-                  runCatching {
+                  val backupVersion =
                     java.io.RandomAccessFile(tempFile, "r").use { raf ->
                       raf.seek(60)
-                      backupVersion = raf.readInt()
+                      raf.readInt()
                     }
+                  val validationDb =
+                    SQLiteDatabase.openDatabase(
+                      tempFile.absolutePath,
+                      null,
+                      SQLiteDatabase.OPEN_READONLY,
+                    )
+                  try {
+                    validationDb.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                      require(cursor.moveToFirst() && cursor.getString(0) == "ok") {
+                        "Backup database integrity check failed"
+                      }
+                    }
+                    validationDb.rawQuery(
+                      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='song' LIMIT 1",
+                      null,
+                    ).use { cursor -> require(cursor.moveToFirst()) { "Backup has no song table" } }
+                  } finally {
+                    validationDb.close()
                   }
 
                   val currentVersion = database.openHelper.writableDatabase.version
@@ -135,7 +156,13 @@ constructor(
                   }
 
                   try {
-                    val dbPath = database.openHelper.writableDatabase.path
+                    withContext(Dispatchers.Main) {
+                      context.stopService(Intent(context, MusicService::class.java))
+                    }
+                    withTimeout(5_000L) {
+                      while (MusicService.isRunning) delay(50L)
+                    }
+                    val dbPath = requireNotNull(database.openHelper.writableDatabase.path) { "Database path is unavailable" }
                     database.checkpoint()
                     database.close()
                     Timber.tag("RESTORE").i("Overwriting DB at path: $dbPath")
@@ -155,6 +182,11 @@ constructor(
 
                     tempFile.copyTo(dbFile, overwrite = true)
                     tempFile.delete()
+                    // The backup does not contain Media3's download index/cache. Drop stale
+                    // remote download flags before Room serves restored library state.
+                    database.openHelper.writableDatabase
+                    database.clearAllDownloadedInfo()
+                    database.checkpoint()
                     Timber.tag("RESTORE").i("DB overwrite complete")
                   } catch (e: Exception) {
                     Timber.tag("RESTORE")
@@ -180,8 +212,16 @@ constructor(
             if (!foundAny) {
               Timber.tag("RESTORE").w("No expected entries found in archive")
             }
+            restoreAccepted = foundAny
           }
         } ?: run { Timber.tag("RESTORE").e("Could not open input stream for uri: $uri") }
+
+        if (!restoreAccepted) {
+          withContext(Dispatchers.Main) {
+            Toast.makeText(context, R.string.restore_failed, Toast.LENGTH_LONG).show()
+          }
+          return@withContext
+        }
 
         withContext(Dispatchers.Main) {
           context.stopService(Intent(context, MusicService::class.java))

@@ -793,6 +793,12 @@
     <string name="max_image_cache_size_desc">Manage max image cache size settings</string>
     <string name="max_song_cache_size_desc">Manage max song cache size settings</string>
     <string name="mini_player_desc">Manage Mini-player settings</string>
+  <string name="mini_player_design">Mini-player style</string>
+  <string name="mini_player_design_modern">Modern</string>
+  <string name="mini_player_design_classic">Classic</string>
+  <string name="mini_player_design_docked">Docked capsule</string>
+  <string name="missing_downloads_title">Missing downloads (%1$d)</string>
+  <string name="missing_downloads_retry">Retry missing</string>
     <string name="miniplayer_background_style_desc">Manage Mini-player background style settings</string>
     <string name="misc_desc">Manage Misc settings</string>
     <string name="more_content_desc">Manage More content settings</string>

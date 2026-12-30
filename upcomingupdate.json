@@ -42,6 +42,7 @@
     "App: update the default launcher icon and release version to 6.8.5 (versionCode 183)."
   ],
   "bug_fixes": [
+    "Downloads and playback: always include local MediaStore files in Downloaded songs, preserve their offline state through cleanup, clear partial cache and stale stream URLs after a failed download, expose failed collection downloads for retry, cancel old-track playback recovery after a track change, and atomically update playlist auto-download preferences.",
     "Downloads: clear database isDownloaded flags immediately on Clear all downloads, reconcile stale flags against Media3's download index on startup, serialize download DB writes to avoid completion/removal races, and filter the Library Downloaded pill and Downloaded auto-playlist by live completed download state.",
     "Home: encode online playlist IDs in recent mosaic navigation, show retryable playlist errors, and release the loading state after a 30-second initial request timeout.",
     "Home: highlight only the active playlist in the recent mosaic when its current song also belongs to an album shown there.",
@@ -88,7 +89,9 @@
     "Playback: read live shuffle state when toggling controls to avoid stale-state clicks; show an offline explanation for non-downloaded online playlists.",
     "Connectivity: observe validated active-network changes without treating loss of an old overlapping network as offline, and reload Home recommendations after reconnection.",
     "Downloads: only list fully downloaded collections as downloaded; preserve Download state until every playlist or album song is available offline.",
-    "Playback: reduce excessive stream prebuffering so streaming uses a bounded buffer and leaves bandwidth for background downloads."
+    "Playback: reduce excessive stream prebuffering so streaming uses a bounded buffer and leaves bandwidth for background downloads.",
+    "Downloads and backups: treat local files as already downloaded, mark collections complete at 92% with a list of missing songs, validate SQLite backups before restore, and clear stale remote-download flags after restore.",
+    "Player: increase mini-player height, add a docked capsule style, and keep classic player corner controls at a fixed square size."
   ],
   "contributors": [
     "PurveshShinde"

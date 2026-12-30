@@ -112,6 +112,8 @@ import echo.music.iad1tya.constants.LyricsStandardBlurKey
 import echo.music.iad1tya.constants.LyricsTextPositionKey
 import echo.music.iad1tya.constants.LyricsTextSizeKey
 import echo.music.iad1tya.constants.MiniPlayerBackgroundStyleKey
+import echo.music.iad1tya.constants.MiniPlayerDesign
+import echo.music.iad1tya.constants.MiniPlayerDesignKey
 import echo.music.iad1tya.constants.PlayerBackgroundStyle
 import echo.music.iad1tya.constants.PlayerBackgroundStyleKey
 import echo.music.iad1tya.constants.PlayerButtonsStyle
@@ -137,6 +139,7 @@ import echo.music.iad1tya.constants.SwipeToSongKey
 import echo.music.iad1tya.constants.ThumbnailCornerRadiusKey
 import echo.music.iad1tya.constants.PlayerStyle
 import echo.music.iad1tya.constants.PlayerStyleKey
+import echo.music.iad1tya.constants.UseNewMiniPlayerDesignKey
 import echo.music.iad1tya.constants.UseNewPlayerDesignKey
 import echo.music.iad1tya.constants.WavyPlayPauseKey
 import echo.music.iad1tya.ui.component.DefaultDialog
@@ -283,6 +286,12 @@ fun AppearanceSettings(
       MiniPlayerBackgroundStyleKey,
       defaultValue = PlayerBackgroundStyle.DEFAULT,
     )
+  val (miniPlayerDesignName, onMiniPlayerDesignChange) =
+    rememberPreference(MiniPlayerDesignKey, defaultValue = "")
+  val useNewMiniPlayerDesign by rememberPreference(UseNewMiniPlayerDesignKey, true)
+  val miniPlayerDesign =
+    MiniPlayerDesign.entries.firstOrNull { it.name == miniPlayerDesignName }
+      ?: if (useNewMiniPlayerDesign) MiniPlayerDesign.MODERN else MiniPlayerDesign.CLASSIC
 
   val (defaultOpenTab, onDefaultOpenTabChange) =
     rememberEnumPreference(DefaultOpenTabKey, defaultValue = NavigationTab.HOME)
@@ -390,12 +399,33 @@ fun AppearanceSettings(
   var showPlayerStyleDialog by rememberSaveable { mutableStateOf(false) }
 
   var showMiniPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
+  var showMiniPlayerDesignDialog by rememberSaveable { mutableStateOf(false) }
 
   var showPlayerButtonsStyleDialog by rememberSaveable { mutableStateOf(false) }
 
   var showLyricsPositionDialog by rememberSaveable { mutableStateOf(false) }
 
   var showLyricsAnimationStyleDialog by rememberSaveable { mutableStateOf(false) }
+
+  if (showMiniPlayerDesignDialog) {
+    EnumDialog(
+      onDismiss = { showMiniPlayerDesignDialog = false },
+      onSelect = {
+        onMiniPlayerDesignChange(it.name)
+        showMiniPlayerDesignDialog = false
+      },
+      title = stringResource(R.string.mini_player_design),
+      current = miniPlayerDesign,
+      values = MiniPlayerDesign.entries,
+      valueText = {
+        when (it) {
+          MiniPlayerDesign.MODERN -> stringResource(R.string.mini_player_design_modern)
+          MiniPlayerDesign.CLASSIC -> stringResource(R.string.mini_player_design_classic)
+          MiniPlayerDesign.DOCKED -> stringResource(R.string.mini_player_design_docked)
+        }
+      },
+    )
+  }
 
   if (showLyricsPositionDialog) {
     EnumDialog(
@@ -1378,6 +1408,20 @@ fun AppearanceSettings(
               title = stringResource(R.string.mini_player),
               items =
                 listOfNotNull(
+                  Material3SettingsItem(
+                    icon = painterResource(R.drawable.play),
+                    title = { Text(stringResource(R.string.mini_player_design)) },
+                    description = {
+                      Text(
+                        when (miniPlayerDesign) {
+                          MiniPlayerDesign.MODERN -> stringResource(R.string.mini_player_design_modern)
+                          MiniPlayerDesign.CLASSIC -> stringResource(R.string.mini_player_design_classic)
+                          MiniPlayerDesign.DOCKED -> stringResource(R.string.mini_player_design_docked)
+                        },
+                      )
+                    },
+                    onClick = { showMiniPlayerDesignDialog = true },
+                  ),
                   Material3SettingsItem(
                     isHighlighted =
                       (activeHighlightKey == stringResource(R.string.miniplayer_background_style)),

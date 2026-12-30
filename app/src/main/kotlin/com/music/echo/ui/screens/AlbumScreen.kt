@@ -98,6 +98,7 @@ import echo.music.iad1tya.db.entities.Album
 import echo.music.iad1tya.playback.DownloadUtil
 import echo.music.iad1tya.playback.queues.LocalAlbumRadio
 import echo.music.iad1tya.ui.component.CollectionDownloadButton
+import echo.music.iad1tya.ui.component.CollectionMissingDownloadsButton
 import echo.music.iad1tya.ui.component.ExpandableText
 import echo.music.iad1tya.ui.component.HeartBurstIcon
 import echo.music.iad1tya.ui.component.IconButton
@@ -220,6 +221,7 @@ fun AlbumScreen(
   }
 
   val downloadUtil = LocalDownloadUtil.current
+  val downloadSnapshot by downloadUtil.downloads.collectAsState()
   var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
 
   LaunchedEffect(albumWithSongs) {
@@ -635,6 +637,21 @@ fun AlbumScreen(
                 CollectionDownloadButton(
                   downloadState = downloadState,
                   onDownloadMissing = {
+                    downloadUtil.enqueueMissingDownloads(
+                      context,
+                      albumWithSongs.songs.map { song ->
+                        DownloadRequest.Builder(song.id, song.id.toUri())
+                          .setCustomCacheKey(song.id)
+                          .setData(song.song.title.toByteArray())
+                          .build()
+                      },
+                    )
+                  },
+                )
+                CollectionMissingDownloadsButton(
+                  songs = albumWithSongs.songs.map { it.song.title to it.id },
+                  downloads = downloadSnapshot,
+                  onRetry = {
                     downloadUtil.enqueueMissingDownloads(
                       context,
                       albumWithSongs.songs.map { song ->

@@ -4360,6 +4360,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    // A retry scheduled for the previous track must never prepare or seek the new selection.
+    retryJob?.cancel()
+    retryJob = null
     retryCarArtwork(mediaItem)
     // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves. The mix's move to
     // the song already heard is no skip: faded as one, the volume went to 0 and back up over half a

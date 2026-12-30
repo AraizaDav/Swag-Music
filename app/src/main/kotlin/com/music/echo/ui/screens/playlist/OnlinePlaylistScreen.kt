@@ -128,6 +128,7 @@ import echo.music.iad1tya.playback.queues.YouTubePlaylistQueue
 import echo.music.iad1tya.playback.queues.YouTubeQueue
 import echo.music.iad1tya.ui.component.ChipsRow
 import echo.music.iad1tya.ui.component.CollectionDownloadButton
+import echo.music.iad1tya.ui.component.CollectionMissingDownloadsButton
 import echo.music.iad1tya.ui.component.EpisodeDetails
 import echo.music.iad1tya.ui.component.HeartBurstIcon
 import echo.music.iad1tya.ui.component.IconButton
@@ -708,6 +709,7 @@ private fun OnlinePlaylistHeader(
   val playerConnection = LocalPlayerConnection.current ?: return
   val database = LocalDatabase.current
   val downloadUtil = LocalDownloadUtil.current
+  val downloadSnapshot by downloadUtil.downloads.collectAsState()
   val menuState = LocalMenuState.current
   val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -1045,6 +1047,24 @@ private fun OnlinePlaylistHeader(
           CollectionDownloadButton(
             downloadState = downloadState,
             onDownloadMissing = {
+              coroutineScope.launch(Dispatchers.IO) {
+                val allSongs = loadAllSongs()
+                downloadUtil.enqueueMissingDownloads(
+                  context,
+                  allSongs.map { song ->
+                    DownloadRequest.Builder(song.id, song.id.toUri())
+                      .setCustomCacheKey(song.id)
+                      .setData(song.title.toByteArray())
+                      .build()
+                  },
+                )
+              }
+            },
+          )
+          CollectionMissingDownloadsButton(
+            songs = songs.map { it.title to it.id },
+            downloads = downloadSnapshot,
+            onRetry = {
               coroutineScope.launch(Dispatchers.IO) {
                 val allSongs = loadAllSongs()
                 downloadUtil.enqueueMissingDownloads(

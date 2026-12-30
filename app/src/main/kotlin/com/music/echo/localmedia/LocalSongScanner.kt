@@ -200,7 +200,8 @@ constructor(
               likedDate = existingSong?.likedDate,
               totalPlayTime = existingSong?.totalPlayTime ?: 0L,
               inLibrary = null,
-              dateDownload = existingSong?.dateDownload,
+              dateDownload = existingSong?.dateDownload ?: LocalDateTime.now(),
+              isDownloaded = true,
               isLocal = true,
             ),
           )

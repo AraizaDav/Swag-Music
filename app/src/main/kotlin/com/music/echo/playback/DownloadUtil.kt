@@ -68,6 +68,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import timber.log.Timber
 
 @Singleton
 class DownloadUtil
@@ -364,7 +365,13 @@ constructor(
               downloads.update { map ->
                 map.toMutableMap().apply { set(download.request.id, download) }
               }
-              synchronized(enqueueLock) { pendingEnqueueIds.remove(download.request.id) }
+              synchronized(enqueueLock) {
+                if (download.state == Download.STATE_FAILED) {
+                  pendingEnqueueIds.add(download.request.id)
+                } else {
+                  pendingEnqueueIds.remove(download.request.id)
+                }
+              }
 
               val generation = clearGeneration.get()
               scope.launch {
@@ -398,7 +405,20 @@ constructor(
                         }
                       }
                     }
-                    Download.STATE_FAILED,
+                    Download.STATE_FAILED -> {
+                      try {
+                        // Do not let a truncated/failed attempt poison later playback or retries.
+                        songUrlCache.keys.removeIf { it.startsWith("${download.request.id}_") }
+                        runCatching { downloadCache.removeResource(download.request.id) }
+                          .onFailure {
+                            Timber.tag("DownloadUtil")
+                              .w(it, "Failed to clear partial download ${download.request.id}")
+                          }
+                        database.updateDownloadedInfo(download.request.id, false, null)
+                      } finally {
+                        synchronized(enqueueLock) { pendingEnqueueIds.remove(download.request.id) }
+                      }
+                    }
                     Download.STATE_REMOVING -> {
                       database.updateDownloadedInfo(download.request.id, false, null)
                     }
@@ -443,7 +463,10 @@ constructor(
         database.withTransaction {
           // Clear stale isDownloaded flags left behind by interrupted/missed removals.
           downloadedSongIds().forEach { songId ->
-            if (songId !in completedIds || clearGeneration.get() != initialGeneration) {
+            if (
+              !isLocalMediaId(songId) &&
+                (songId !in completedIds || clearGeneration.get() != initialGeneration)
+            ) {
               updateDownloadedInfo(songId, false, null)
             }
           }
@@ -554,6 +577,7 @@ constructor(
     /** Prefix stored in DownloadRequest.data to distinguish auto-downloads from manual ones. */
     const val AUTO_DOWNLOAD_DATA_PREFIX = "echomusic:auto-download:"
     const val MAX_PARALLEL_DOWNLOADS = 6
+    const val COLLECTION_COMPLETION_PERCENT = 92
     private const val DOWNLOAD_WORKER_COUNT = 6
 
     fun isLocalMediaId(songId: String): Boolean = songId.isLocalMediaId()
@@ -580,8 +604,9 @@ constructor(
 
     /**
      * Computes the aggregated download state for a collection of song IDs.
-     * - [Download.STATE_COMPLETED] if all songs are completed.
-     * - [Download.STATE_DOWNLOADING] if at least one song is currently queued or downloading.
+     * - [Download.STATE_COMPLETED] when at least 92% of songs are available offline; local files count as available.
+     * - [Download.STATE_DOWNLOADING] while at least one song is queued or downloading.
+     * - [Download.STATE_FAILED] when no song is active and at least one failed, so tapping retries it.
      * - [Download.STATE_STOPPED] otherwise (idle, stopped, or empty).
      */
     fun computeDownloadState(
@@ -589,15 +614,20 @@ constructor(
       downloads: Map<String, Download>,
     ): Int {
       if (songIds.isNullOrEmpty()) return Download.STATE_STOPPED
-      return if (songIds.all { isLocalMediaId(it) || downloads[it]?.state == Download.STATE_COMPLETED }) {
-        Download.STATE_COMPLETED
-      } else if (
+      val availableCount =
+        songIds.count { isLocalMediaId(it) || downloads[it]?.state == Download.STATE_COMPLETED }
+      if (availableCount * 100 >= songIds.size * COLLECTION_COMPLETION_PERCENT) {
+        return Download.STATE_COMPLETED
+      }
+      return if (
         songIds.any {
           downloads[it]?.state == Download.STATE_QUEUED ||
             downloads[it]?.state == Download.STATE_DOWNLOADING
         }
       ) {
         Download.STATE_DOWNLOADING
+      } else if (songIds.any { downloads[it]?.state == Download.STATE_FAILED }) {
+        Download.STATE_FAILED
       } else {
         Download.STATE_STOPPED
       }
