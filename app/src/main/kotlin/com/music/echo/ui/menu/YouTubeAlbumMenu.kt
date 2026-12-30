@@ -64,6 +64,7 @@ import echo.music.iad1tya.constants.ListThumbnailSize
 import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.db.entities.SpeedDialItem
 import echo.music.iad1tya.extensions.toMediaItem
+import echo.music.iad1tya.playback.DownloadUtil
 import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.YouTubeAlbumRadio
 import echo.music.iad1tya.ui.component.ListDialog
@@ -112,20 +113,7 @@ fun YouTubeAlbumMenu(
   LaunchedEffect(album) {
     val songs = album?.songs?.map { it.id } ?: return@LaunchedEffect
     downloadUtil.downloads.collect { downloads ->
-      downloadState =
-        if (songs.all { downloads[it]?.state == Download.STATE_COMPLETED }) {
-          Download.STATE_COMPLETED
-        } else if (
-          songs.all {
-            downloads[it]?.state == Download.STATE_QUEUED ||
-              downloads[it]?.state == Download.STATE_DOWNLOADING ||
-              downloads[it]?.state == Download.STATE_COMPLETED
-          }
-        ) {
-          Download.STATE_DOWNLOADING
-        } else {
-          Download.STATE_STOPPED
-        }
+      downloadState = DownloadUtil.computeDownloadState(songs, downloads)
     }
   }
 
@@ -292,6 +280,30 @@ fun YouTubeAlbumMenu(
                       playerConnection.playQueue(YouTubeAlbumRadio(albumItem.playlistId))
                       onDismiss()
                     }
+                  }
+                },
+              )
+              NewAction(
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.ic_mix_beta),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                },
+                text = stringResource(R.string.mix_source_beta),
+                onClick = {
+                  coroutineScope.launch {
+                    context.recordRecentHomeCollection(
+                      RecentHomeCollectionType.ALBUM,
+                      albumItem.id,
+                      albumItem.title,
+                      albumItem.thumbnail,
+                    )
+                    playerConnection.service.startMixSession(false)
+                    playerConnection.playQueue(YouTubeAlbumRadio(albumItem.playlistId))
+                    onDismiss()
                   }
                 },
               )
@@ -476,19 +488,15 @@ fun YouTubeAlbumMenu(
                     )
                   },
                   onClick = {
-                    album?.songs?.forEach { song ->
-                      val downloadRequest =
+                    downloadUtil.enqueueMissingDownloads(
+                      context,
+                      album?.songs.orEmpty().map { song ->
                         DownloadRequest.Builder(song.id, song.id.toUri())
                           .setCustomCacheKey(song.id)
                           .setData(song.song.title.toByteArray())
                           .build()
-                      DownloadService.sendAddDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        downloadRequest,
-                        false,
-                      )
-                    }
+                      },
+                    )
                   },
                 )
               }

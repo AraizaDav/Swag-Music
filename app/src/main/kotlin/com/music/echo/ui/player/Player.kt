@@ -2161,7 +2161,7 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(36.dp)
+                Modifier.size(38.dp)
                   .then(
                     if (isNothing) Modifier.border(1.dp, nothingTokens.border, expressiveShape)
                     else Modifier,
@@ -2174,7 +2174,7 @@ fun BottomSheetPlayer(
                     else R.drawable.library_add,
                   ),
                 contentDescription = stringResource(R.string.add_to_playlist),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
               )
             }
             FilledIconButton(
@@ -2191,7 +2191,7 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(36.dp)
+                Modifier.size(38.dp)
                   .then(
                     if (isNothing) {
                       Modifier.border(
@@ -2206,7 +2206,7 @@ fun BottomSheetPlayer(
             ) {
               HeartBurstIcon(
                 isLiked = isLiked,
-                iconSize = 18.dp,
+                iconSize = 20.dp,
                 unlikedColor = expressiveFg,
               )
             }
@@ -2231,7 +2231,7 @@ fun BottomSheetPlayer(
                   contentColor = expressiveFg,
                 ),
               modifier =
-                Modifier.size(36.dp)
+                Modifier.size(38.dp)
                   .then(
                     if (isNothing) Modifier.border(1.dp, nothingTokens.border, expressiveShape)
                     else Modifier,
@@ -2240,7 +2240,7 @@ fun BottomSheetPlayer(
               Icon(
                 painter = painterResource(R.drawable.more_horiz),
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
               )
             }
           }
@@ -3303,7 +3303,7 @@ fun BottomSheetPlayer(
             ) {
               FilledIconButton(
                 onClick = {
-                  playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
+                  playerConnection.player.shuffleModeEnabled = !playerConnection.player.shuffleModeEnabled
                 },
                 enabled = !isListenTogetherGuest,
                 shape = sideBtnShape,

@@ -548,6 +548,8 @@
     <string name="other_services">Other Services</string>
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>
+    <string name="playlist_offline_not_downloaded">This playlist is not downloaded. Connect to the internet to load it.</string>
+    <string name="clear_all">Clear all</string>
     <string name="status_checking">Checking...</string>
     <!-- Recognition Notification -->
     <string name="recognition_notification_channel_name">Music recognition</string>

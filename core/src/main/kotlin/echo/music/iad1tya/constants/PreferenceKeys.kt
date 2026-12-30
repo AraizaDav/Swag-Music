@@ -199,6 +199,7 @@ val DisableLoadMoreWhenRepeatAllKey = booleanPreferencesKey("disableLoadMoreWhen
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
 val AutoDownloadOnListenKey = booleanPreferencesKey("autoDownloadOnListen")
 val AutoDownloadLimitKey = intPreferencesKey("autoDownloadLimit")
+val AutoDownloadPlaylistsKey = stringSetPreferencesKey("autoDownloadPlaylistIds")
 val SimilarContent = booleanPreferencesKey("similarContent")
 val AutoSkipNextOnErrorKey = booleanPreferencesKey("autoSkipNextOnError")
 val StopMusicOnTaskClearKey = booleanPreferencesKey("stopMusicOnTaskClear")

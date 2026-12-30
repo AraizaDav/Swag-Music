@@ -41,7 +41,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -104,7 +103,6 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
-import androidx.media3.exoplayer.offline.DownloadService
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -126,10 +124,10 @@ import echo.music.iad1tya.db.entities.PlaylistEntity
 import echo.music.iad1tya.db.entities.PlaylistSongMap
 import echo.music.iad1tya.models.toMediaMetadata
 import echo.music.iad1tya.playback.DownloadUtil
-import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.YouTubePlaylistQueue
 import echo.music.iad1tya.playback.queues.YouTubeQueue
 import echo.music.iad1tya.ui.component.ChipsRow
+import echo.music.iad1tya.ui.component.CollectionDownloadButton
 import echo.music.iad1tya.ui.component.EpisodeDetails
 import echo.music.iad1tya.ui.component.HeartBurstIcon
 import echo.music.iad1tya.ui.component.IconButton
@@ -227,14 +225,27 @@ fun OnlinePlaylistScreen(
   val context = LocalContext.current
 
   var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
+  val expectedSongCount =
+    remember(playlist?.songCountText) {
+      playlist?.songCountText?.let { Regex("""[\d,]+""").find(it)?.value?.replace(",", "")?.toIntOrNull() }
+    }
 
-  LaunchedEffect(songs) {
-    if (songs.isNullOrEmpty()) {
+  LaunchedEffect(songs, expectedSongCount, viewModel.continuation) {
+    if (songs.isEmpty()) {
       downloadState = Download.STATE_STOPPED
       return@LaunchedEffect
     }
     downloadUtil.downloads.collect { downloads ->
-      downloadState = DownloadUtil.computeDownloadState(songs.map { it.id }, downloads)
+      val state = DownloadUtil.computeDownloadState(songs.map { it.id }, downloads)
+      val playlistFullyLoaded =
+        viewModel.continuation == null ||
+          (expectedSongCount != null && songs.size >= expectedSongCount)
+      downloadState =
+        if (state == Download.STATE_COMPLETED && !playlistFullyLoaded) {
+          Download.STATE_STOPPED
+        } else {
+          state
+        }
     }
   }
 
@@ -1031,27 +1042,23 @@ private fun OnlinePlaylistHeader(
         }
 
         if (!playlist.isPodcast) {
-          echo.music.iad1tya.ui.component.MixPlayButton {
-            if (songs.isNotEmpty()) {
+          CollectionDownloadButton(
+            downloadState = downloadState,
+            onDownloadMissing = {
               coroutineScope.launch(Dispatchers.IO) {
-                context.recordRecentHomeCollection(
-                  RecentHomeCollectionType.PLAYLIST,
-                  playlist.id,
-                  playlist.title,
-                  playlist.thumbnail,
+                val allSongs = loadAllSongs()
+                downloadUtil.enqueueMissingDownloads(
+                  context,
+                  allSongs.map { song ->
+                    DownloadRequest.Builder(song.id, song.id.toUri())
+                      .setCustomCacheKey(song.id)
+                      .setData(song.title.toByteArray())
+                      .build()
+                  },
                 )
               }
-              val at = kotlin.random.Random.nextInt(songs.size)
-              playerConnection.playQueue(
-                YouTubePlaylistQueue(
-                  playlistId = playlist.id,
-                  playlistTitle = playlist.title,
-                  initialSongs = songs.drop(at) + songs.take(at),
-                  initialContinuation = continuation,
-                ),
-              )
-            }
-          }
+            },
+          )
         }
 
         Surface(
@@ -1092,82 +1099,6 @@ private fun OnlinePlaylistHeader(
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
       ) {
         ToggleButton(
-          checked =
-            downloadState == Download.STATE_COMPLETED ||
-              downloadState == Download.STATE_DOWNLOADING,
-          onCheckedChange = {
-            coroutineScope.launch {
-              // Cover every song, not only the pages loaded so far.
-              val allSongs = loadAllSongs()
-              val downloads = downloadUtil.downloads.value
-              val missingSongs = allSongs.filter { song ->
-                !DownloadUtil.hasDownload(song.id, downloads)
-              }
-              if (missingSongs.isNotEmpty()) {
-                missingSongs.forEach { song ->
-                  val downloadRequest =
-                    DownloadRequest.Builder(song.id, song.id.toUri())
-                      .setCustomCacheKey(song.id)
-                      .setData(song.title.toByteArray())
-                      .build()
-                  DownloadService.sendAddDownload(
-                    context,
-                    ExoDownloadService::class.java,
-                    downloadRequest,
-                    false,
-                  )
-                }
-              } else {
-                allSongs.forEach { song ->
-                  DownloadService.sendRemoveDownload(
-                    context,
-                    ExoDownloadService::class.java,
-                    song.id,
-                    false,
-                  )
-                }
-              }
-            }
-          },
-          modifier = Modifier.weight(1f).semantics { role = Role.Button },
-          shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-        ) {
-          when (downloadState) {
-            Download.STATE_COMPLETED -> {
-              Icon(
-                painter = painterResource(R.drawable.offline),
-                contentDescription = stringResource(R.string.saved),
-                modifier = Modifier.size(20.dp),
-              )
-            }
-            Download.STATE_DOWNLOADING -> {
-              CircularProgressIndicator(
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(16.dp),
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-            }
-            else -> {
-              Icon(
-                painter = painterResource(R.drawable.download),
-                contentDescription = stringResource(R.string.action_download),
-                modifier = Modifier.size(20.dp),
-              )
-            }
-          }
-          Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-          Text(
-            text =
-              when (downloadState) {
-                Download.STATE_COMPLETED -> stringResource(R.string.saved)
-                Download.STATE_DOWNLOADING -> stringResource(R.string.saving)
-                else -> stringResource(R.string.save_album)
-              },
-            style = MaterialTheme.typography.labelMedium,
-          )
-        }
-
-        ToggleButton(
           checked = false,
           onCheckedChange = {
             if (songs.isNotEmpty()) {
@@ -1191,7 +1122,7 @@ private fun OnlinePlaylistHeader(
             }
           },
           modifier = Modifier.weight(1f).semantics { role = Role.Button },
-          shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
+          shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
         ) {
           Icon(
             painter = painterResource(R.drawable.shuffle),

@@ -16,6 +16,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import echo.music.iad1tya.constants.HideVideoSongsKey
 import echo.music.iad1tya.db.MusicDatabase
 import echo.music.iad1tya.utils.PodcastProgress
+import echo.music.iad1tya.utils.NetworkConnectivityObserver
 import echo.music.iad1tya.utils.PodcastShowStore
 import echo.music.iad1tya.utils.dataStore
 import echo.music.iad1tya.utils.get
@@ -41,6 +42,7 @@ constructor(
   savedStateHandle: SavedStateHandle,
   database: MusicDatabase,
   private val podcastShows: PodcastShowStore,
+  private val networkConnectivityObserver: NetworkConnectivityObserver,
 ) : ViewModel() {
   private val playlistId = savedStateHandle.get<String>("playlistId")!!
 
@@ -77,6 +79,10 @@ constructor(
       proactiveLoadJob?.cancel()
 
       try {
+        if (!networkConnectivityObserver.isCurrentlyConnected()) {
+          _error.value = context.getString(echo.music.iad1tya.R.string.playlist_offline_not_downloaded)
+          return@launch
+        }
         val result = withTimeoutOrNull(INITIAL_PLAYLIST_TIMEOUT_MS) { YouTube.playlist(playlistId) }
         if (result == null) {
           _error.value = "Playlist request timed out. Check your connection and try again."

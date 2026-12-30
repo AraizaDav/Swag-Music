@@ -1200,20 +1200,42 @@ interface DatabaseDao {
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT * FROM album WHERE EXISTS(SELECT 1 FROM song WHERE song.albumId = album.id AND song.isDownloaded = 1) ORDER BY title",
+    """
+      SELECT * FROM album
+      WHERE EXISTS(
+        SELECT 1 FROM sorted_song_album_map
+        WHERE sorted_song_album_map.albumId = album.id
+      )
+      AND NOT EXISTS(
+        SELECT 1 FROM sorted_song_album_map
+        LEFT JOIN song ON song.id = sorted_song_album_map.songId
+        WHERE sorted_song_album_map.albumId = album.id
+          AND COALESCE(song.isDownloaded, 0) = 0
+          AND COALESCE(song.id, '') NOT LIKE 'content://%'
+          AND COALESCE(song.id, '') NOT LIKE 'file://%'
+      )
+      ORDER BY title
+    """,
   )
   fun downloadedAlbums(): Flow<List<Album>>
 
   @Transaction
   @Query(
     """
-        SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount 
-        FROM playlist 
+        SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount
+        FROM playlist
         WHERE EXISTS(
-          SELECT 1 FROM playlist_song_map 
-          JOIN song ON playlist_song_map.songId = song.id 
-          WHERE playlist_song_map.playlistId = playlist.id AND song.isDownloaded = 1
-        ) 
+          SELECT 1 FROM playlist_song_map
+          WHERE playlist_song_map.playlistId = playlist.id
+        )
+        AND NOT EXISTS(
+          SELECT 1 FROM playlist_song_map
+          LEFT JOIN song ON playlist_song_map.songId = song.id
+          WHERE playlist_song_map.playlistId = playlist.id
+            AND COALESCE(song.isDownloaded, 0) = 0
+            AND COALESCE(song.id, '') NOT LIKE 'content://%'
+            AND COALESCE(song.id, '') NOT LIKE 'file://%'
+        )
         ORDER BY name
     """,
   )

@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -74,6 +76,7 @@ import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.getGroupedShape
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.viewmodels.OnlineSearchSuggestionViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.drop
 
@@ -142,17 +145,26 @@ fun OnlineSearchScreen(
   ) {
     if (viewState.history.isNotEmpty()) {
       item(key = "history_header") {
-        Text(
-          text =
-            if (isNothing) stringResource(R.string.search_history).uppercase()
-            else stringResource(R.string.search_history),
-          style =
-            if (isNothing) NothingTextStyles.sectionHeader
-            else MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
-          modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp).animateItem(),
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text =
+              if (isNothing) stringResource(R.string.search_history).uppercase()
+              else stringResource(R.string.search_history),
+            style =
+              if (isNothing) NothingTextStyles.sectionHeader
+              else MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.animateItem(),
+          )
+          TextButton(onClick = { database.query { clearSearchHistory() } }) {
+            Text(stringResource(R.string.clear_all))
+          }
+        }
       }
     }
 

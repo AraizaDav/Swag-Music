@@ -1261,6 +1261,14 @@ constructor(
   init {
     viewModelScope.launch(Dispatchers.IO) { observeRecentHomeItems() }
 
+    // A Home request made while offline leaves no network sections to reveal when connectivity
+    // returns. Refresh the feed and recommendations on each validated offline -> online change.
+    viewModelScope.launch(Dispatchers.IO) {
+      isOnline.drop(1).collectLatest { connected ->
+        if (connected) load(refreshFeed = true, refreshRecommendations = true)
+      }
+    }
+
     // The optional sections follow their settings at once: turned on, they load without a
     // refresh of Home; turned off, their data is dropped.
     viewModelScope.launch(Dispatchers.IO) {

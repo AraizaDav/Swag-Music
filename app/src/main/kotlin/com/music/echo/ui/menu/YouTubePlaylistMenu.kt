@@ -73,6 +73,7 @@ import echo.music.iad1tya.extensions.toMediaItem
 import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.models.toMediaMetadata
 import echo.music.iad1tya.playback.AudioExportService
+import echo.music.iad1tya.playback.DownloadUtil
 import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.YouTubeQueue
 import echo.music.iad1tya.ui.component.DefaultDialog
@@ -269,17 +270,7 @@ fun YouTubePlaylistMenu(
     if (songs.isEmpty()) return@LaunchedEffect
     downloadUtil.downloads.collect { downloads ->
       downloadState =
-        if (songs.all { downloads[it.id]?.state == Download.STATE_COMPLETED })
-          Download.STATE_COMPLETED
-        else if (
-          songs.all {
-            downloads[it.id]?.state == Download.STATE_QUEUED ||
-              downloads[it.id]?.state == Download.STATE_DOWNLOADING ||
-              downloads[it.id]?.state == Download.STATE_COMPLETED
-          }
-        )
-          Download.STATE_DOWNLOADING
-        else Download.STATE_STOPPED
+        DownloadUtil.computeDownloadState(songs.map { it.id }, downloads)
     }
   }
   var showRemoveDownloadDialog by remember { mutableStateOf(false) }
@@ -426,6 +417,36 @@ fun YouTubePlaylistMenu(
                     },
                   ),
                 )
+              }
+              if (!playlist.isPodcast) {
+                playlist.playEndpoint?.let { playEndpoint ->
+                  add(
+                    NewAction(
+                      icon = {
+                        Icon(
+                          painter = painterResource(R.drawable.ic_mix_beta),
+                          contentDescription = null,
+                          modifier = Modifier.size(28.dp),
+                          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                      },
+                      text = stringResource(R.string.mix_source_beta),
+                      onClick = {
+                        coroutineScope.launch {
+                          context.recordRecentHomeCollection(
+                            RecentHomeCollectionType.PLAYLIST,
+                            playlist.id,
+                            playlist.title,
+                            playlist.thumbnail,
+                          )
+                          playerConnection.service.startMixSession(false)
+                          playerConnection.playQueue(YouTubeQueue(playEndpoint))
+                          onDismiss()
+                        }
+                      },
+                    ),
+                  )
+                }
               }
               playlist.shuffleEndpoint?.let { shuffleEndpoint ->
                 add(
@@ -620,19 +641,15 @@ fun YouTubePlaylistMenu(
                         )
                       },
                       onClick = {
-                        songs.forEach { song ->
-                          val downloadRequest =
+                        downloadUtil.enqueueMissingDownloads(
+                          context,
+                          songs.map { song ->
                             DownloadRequest.Builder(song.id, song.id.toUri())
                               .setCustomCacheKey(song.id)
                               .setData(song.title.toByteArray())
                               .build()
-                          DownloadService.sendAddDownload(
-                            context,
-                            ExoDownloadService::class.java,
-                            downloadRequest,
-                            false,
-                          )
-                        }
+                          },
+                        )
                       },
                     )
                   }

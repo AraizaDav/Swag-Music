@@ -89,6 +89,7 @@ import echo.music.iad1tya.constants.AudioQuality
 import echo.music.iad1tya.constants.AutoDownloadOnListenKey
 import echo.music.iad1tya.constants.AutoDownloadOnLikeKey
 import echo.music.iad1tya.constants.AutoDownloadLimitKey
+import echo.music.iad1tya.constants.AutoDownloadPlaylistsKey
 import echo.music.iad1tya.constants.AutoLoadMoreKey
 import echo.music.iad1tya.constants.AutoSkipNextOnErrorKey
 import echo.music.iad1tya.constants.AutomixCrossfadeKey
@@ -235,6 +236,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -1478,6 +1481,36 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
+  private fun startPlaylistAutoDownloads() {
+    scope.launch(Dispatchers.IO) {
+      dataStore.data
+        .map { it[AutoDownloadPlaylistsKey].orEmpty() }
+        .distinctUntilChanged()
+        .collectLatest { playlistIds ->
+          kotlinx.coroutines.coroutineScope {
+            playlistIds.forEach { playlistId ->
+              launch {
+                database.playlistSongs(playlistId).collect { playlistSongs ->
+                  val requests =
+                    playlistSongs.map { entry ->
+                      val song = entry.song
+                      androidx.media3.exoplayer.offline.DownloadRequest.Builder(
+                          song.id,
+                          song.id.toUri(),
+                        )
+                        .setCustomCacheKey(song.id)
+                        .setData(song.title.toByteArray())
+                        .build()
+                    }
+                  downloadUtil.enqueueMissingDownloads(this@MusicService, requests)
+                }
+              }
+            }
+          }
+        }
+    }
+  }
+
   override fun onCreate() {
     super.onCreate()
     isRunning = true
@@ -1597,6 +1630,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     player.addListener(sleepTimer)
     playerInitialized.value = true
     Timber.tag(TAG).d("Player successfully initialized")
+    startPlaylistAutoDownloads()
 
     audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
     abandonAudioFocus()
@@ -2681,10 +2715,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         .setLoadControl(
           DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-              360_000, // min buffer: 6 minutes (will fetch heavily ahead)
-              360_000, // max buffer: 6 minutes
-              150, // bufferForPlaybackMs: 150ms for near-instant zero-latency startup
-              500, // bufferForPlaybackAfterRebufferMs: 500ms
+              15_000, // Keep enough buffered audio to ride through short network dips.
+              60_000, // Avoid aggressive six-minute prefetch that competes with downloads.
+              500, // Start quickly while giving the decoder a usable initial buffer.
+              1_500, // Rebuffer briefly instead of repeatedly starting on tiny fragments.
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build(),
@@ -3057,19 +3091,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           .setSessionCommand(CommandToggleLike)
           .setEnabled(currentSong.value != null)
           .build(),
-        // Radio next to like: the car's small player shows only the first buttons.
-        CommandButton.Builder()
-          .setDisplayName(getString(R.string.start_radio))
-          .setIconResId(R.drawable.radio)
-          .setSessionCommand(CommandToggleStartRadio)
-          .setEnabled(currentSong.value != null)
-          .build(),
-        CommandButton.Builder()
-          .setDisplayName(getString(if (mixOn.value) R.string.car_mix_turn_off else R.string.car_mix_turn_on))
-          .setIconResId(if (mixOn.value) R.drawable.ic_mix_beta else R.drawable.ic_mix_off)
-          .setSessionCommand(CommandToggleMix)
-          .setEnabled(currentSong.value != null)
-          .build(),
         CommandButton.Builder()
           .setDisplayName(
             getString(
@@ -3081,6 +3102,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle,
           )
           .setSessionCommand(CommandToggleShuffle)
+          .build(),
+        CommandButton.Builder()
+          .setDisplayName(getString(if (mixOn.value) R.string.car_mix_turn_off else R.string.car_mix_turn_on))
+          .setIconResId(if (mixOn.value) R.drawable.ic_mix_beta else R.drawable.ic_mix_off)
+          .setSessionCommand(CommandToggleMix)
+          .setEnabled(currentSong.value != null)
+          .build(),
+        // Radio remains available in the notification overflow and Android Auto.
+        CommandButton.Builder()
+          .setDisplayName(getString(R.string.start_radio))
+          .setIconResId(R.drawable.radio)
+          .setSessionCommand(CommandToggleStartRadio)
+          .setEnabled(currentSong.value != null)
           .build(),
         CommandButton.Builder()
           .setDisplayName(

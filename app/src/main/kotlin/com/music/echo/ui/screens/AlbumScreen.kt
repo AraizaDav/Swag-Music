@@ -80,7 +80,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.fastForEachReversed
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.core.net.toUri
 import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import echo.music.iad1tya.LocalDatabase
@@ -95,6 +97,7 @@ import echo.music.iad1tya.constants.HideVideoSongsKey
 import echo.music.iad1tya.db.entities.Album
 import echo.music.iad1tya.playback.DownloadUtil
 import echo.music.iad1tya.playback.queues.LocalAlbumRadio
+import echo.music.iad1tya.ui.component.CollectionDownloadButton
 import echo.music.iad1tya.ui.component.ExpandableText
 import echo.music.iad1tya.ui.component.HeartBurstIcon
 import echo.music.iad1tya.ui.component.IconButton
@@ -629,14 +632,20 @@ fun AlbumScreen(
                   }
                 }
 
-                echo.music.iad1tya.ui.component.MixPlayButton {
-                  recordAlbumAsRecent(
-                    albumWithSongs.album.id,
-                    albumWithSongs.album.title,
-                    albumWithSongs.album.thumbnailUrl,
-                  )
-                  playerConnection.playQueue(LocalAlbumRadio(albumWithSongs))
-                }
+                CollectionDownloadButton(
+                  downloadState = downloadState,
+                  onDownloadMissing = {
+                    downloadUtil.enqueueMissingDownloads(
+                      context,
+                      albumWithSongs.songs.map { song ->
+                        DownloadRequest.Builder(song.id, song.id.toUri())
+                          .setCustomCacheKey(song.id)
+                          .setData(song.song.title.toByteArray())
+                          .build()
+                      },
+                    )
+                  },
+                )
 
                 Surface(
                   onClick = {

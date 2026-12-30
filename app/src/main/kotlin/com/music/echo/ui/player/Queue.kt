@@ -354,7 +354,7 @@ fun Queue(
                 ),
               ),
         ) {
-          val pillShape = if (isNothing) CircleShape else RoundedCornerShape(18.dp)
+          val pillShape = if (isNothing) CircleShape else RoundedCornerShape(16.dp)
           val buttonBg =
             if (isNothing) nothingTokens.surface1 else TextBackgroundColor.copy(alpha = 0.12f)
           val activeBg =
@@ -365,7 +365,7 @@ fun Queue(
             contentAlignment = Alignment.Center,
             modifier =
               Modifier.weight(1f)
-                .height(54.dp)
+                .height(58.dp)
                 .clip(pillShape)
                 .background(buttonBg)
                 .then(
@@ -382,7 +382,7 @@ fun Queue(
                 painter = painterResource(R.drawable.queue_music),
                 contentDescription = stringResource(R.string.queue),
                 tint = fgColor,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
               )
               Text(
                 text = stringResource(R.string.queue),
@@ -396,8 +396,8 @@ fun Queue(
           Box(
             contentAlignment = Alignment.Center,
             modifier =
-              Modifier.size(54.dp)
-                .clip(CircleShape)
+              Modifier.size(58.dp)
+                .clip(if (isNothing) CircleShape else RoundedCornerShape(16.dp))
                 .background(if (sleepTimerEnabled) activeBg else buttonBg)
                 .then(
                   if (isNothing) {
@@ -422,7 +422,7 @@ fun Queue(
               painter = painterResource(R.drawable.bedtime),
               contentDescription = stringResource(R.string.sleep_timer),
               tint = if (sleepTimerEnabled && isNothing) NothingRed else fgColor,
-              modifier = Modifier.size(22.dp),
+              modifier = Modifier.size(24.dp),
             )
           }
 
@@ -431,7 +431,7 @@ fun Queue(
               contentAlignment = Alignment.Center,
               modifier =
                 Modifier.weight(1f)
-                  .height(54.dp)
+                  .height(58.dp)
                   .clip(pillShape)
                   .background(if (showInlineLyrics) activeBg else buttonBg)
                   .then(
@@ -455,7 +455,7 @@ fun Queue(
                   painter = painterResource(R.drawable.lyrics),
                   contentDescription = stringResource(R.string.lyrics),
                   tint = if (showInlineLyrics && isNothing) NothingRed else fgColor,
-                  modifier = Modifier.size(22.dp),
+                  modifier = Modifier.size(24.dp),
                 )
                 Text(
                   text = stringResource(R.string.lyrics),
@@ -481,37 +481,25 @@ fun Queue(
                 ),
               ),
         ) {
-          val buttonSize = 46.dp
-          val iconSize = 26.dp
+          val buttonSize = 52.dp
+          val iconSize = 28.dp
           val queueShape =
             when {
               isCyberpunk -> cyber.pillShape
               isNothing -> CircleShape
-              else ->
-                RoundedCornerShape(
-                  topStart = 50.dp,
-                  bottomStart = 50.dp,
-                  topEnd = 3.dp,
-                  bottomEnd = 3.dp,
-                )
+              else -> RoundedCornerShape(16.dp)
             }
           val middleShape =
             when {
               isCyberpunk -> cyber.pillShape
               isNothing -> CircleShape
-              else -> RoundedCornerShape(3.dp)
+              else -> RoundedCornerShape(16.dp)
             }
           val repeatShape =
             when {
               isCyberpunk -> cyber.pillShape
               isNothing -> CircleShape
-              else ->
-                RoundedCornerShape(
-                  topStart = 3.dp,
-                  bottomStart = 3.dp,
-                  topEnd = 50.dp,
-                  bottomEnd = 50.dp,
-                )
+              else -> RoundedCornerShape(16.dp)
             }
 
           PlayerQueueButton(
@@ -581,7 +569,7 @@ fun Queue(
           val shuffleModeEnabledInside by playerConnection.shuffleModeEnabled.collectAsState()
           PlayerQueueButton(
             icon = R.drawable.shuffle,
-            onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabledInside },
+            onClick = { playerConnection.player.shuffleModeEnabled = !playerConnection.player.shuffleModeEnabled },
             isActive = shuffleModeEnabledInside,
             enabled = !isListenTogetherGuest,
             shape = middleShape,
@@ -1082,7 +1070,7 @@ fun Queue(
             NothingPillButton(
               text = stringResource(R.string.shuffle),
               iconRes = R.drawable.shuffle,
-              onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled },
+              onClick = { playerConnection.player.shuffleModeEnabled = !playerConnection.player.shuffleModeEnabled },
               primary = shuffleModeEnabled,
               enabled = !isListenTogetherGuest,
               modifier = Modifier.weight(1f),

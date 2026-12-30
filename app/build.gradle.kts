@@ -52,8 +52,8 @@ android {
     applicationId = vivoIslandPackage ?: swagMusicApplicationId
     minSdk = 26
     targetSdk = 36
-    versionCode = 181
-    versionName = "6.8.3"
+    versionCode = 183
+    versionName = "6.8.5"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables.useSupportLibrary = true

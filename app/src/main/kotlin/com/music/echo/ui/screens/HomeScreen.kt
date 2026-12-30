@@ -835,29 +835,33 @@ fun HomeScreen(
         list.add(HomeSection.QuickAccess)
         if (downloadedAlbums.isNotEmpty()) list.add(HomeSection.DownloadedAlbums)
         if (downloadedPlaylists.isNotEmpty()) list.add(HomeSection.DownloadedPlaylists)
-        if (keepListeningSongs.isNotEmpty()) list.add(HomeSection.KeepListening)
-        if (showAlbumsForYou && albumsForYou.isNotEmpty()) list.add(HomeSection.AlbumsForYou)
-        if (
-          dailyDiscover?.isNotEmpty() == true || aiRecommendedPlaylist?.second?.isNotEmpty() == true
-        )
-          list.add(HomeSection.MadeForYou)
-        if (accountPlaylists?.isNotEmpty() == true) list.add(HomeSection.AccountPlaylists)
-        if (showCommunity && communityPlaylists?.isNotEmpty() == true)
-          list.add(HomeSection.FromTheCommunity)
-        if (forgottenFavorites?.isNotEmpty() == true) list.add(HomeSection.ForgottenFavorites)
+        if (isOnline) {
+          if (keepListeningSongs.isNotEmpty()) list.add(HomeSection.KeepListening)
+          if (showAlbumsForYou && albumsForYou.isNotEmpty()) list.add(HomeSection.AlbumsForYou)
+          if (
+            dailyDiscover?.isNotEmpty() == true || aiRecommendedPlaylist?.second?.isNotEmpty() == true
+          )
+            list.add(HomeSection.MadeForYou)
+          if (accountPlaylists?.isNotEmpty() == true) list.add(HomeSection.AccountPlaylists)
+          if (showCommunity && communityPlaylists?.isNotEmpty() == true)
+            list.add(HomeSection.FromTheCommunity)
+          if (forgottenFavorites?.isNotEmpty() == true) list.add(HomeSection.ForgottenFavorites)
 
-        similarRecommendations?.indices?.take(HomeSimilarSectionLimit)?.forEach { i ->
-          list.add(HomeSection.SimilarRecommendation(i))
+          similarRecommendations?.indices?.take(HomeSimilarSectionLimit)?.forEach { i ->
+            list.add(HomeSection.SimilarRecommendation(i))
+          }
+
+          if (showMoodAndGenres && explorePage?.moodAndGenres != null)
+            list.add(HomeSection.MoodAndGenres)
         }
-
-        if (showMoodAndGenres && explorePage?.moodAndGenres != null)
-          list.add(HomeSection.MoodAndGenres)
       }
 
-      homePage?.sections?.indices?.forEach { i ->
-        val section = homePage?.sections?.getOrNull(i)
-        if (section != null && !section.isStationListenTogether) {
-          list.add(HomeSection.HomePageSection(i))
+      if (isOnline) {
+        homePage?.sections?.indices?.forEach { i ->
+          val section = homePage?.sections?.getOrNull(i)
+          if (section != null && !section.isStationListenTogether) {
+            list.add(HomeSection.HomePageSection(i))
+          }
         }
       }
 

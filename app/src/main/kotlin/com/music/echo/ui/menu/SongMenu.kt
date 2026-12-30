@@ -412,23 +412,25 @@ fun SongMenu(
       NewActionGrid(
         actions =
           listOfNotNull(
-            if (!isGuest && !song.song.isLocal) {
-              NewAction(
-                icon = {
-                  Icon(
-                    painter = painterResource(R.drawable.radio),
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                },
-                text = stringResource(R.string.start_radio),
-                onClick = {
+            NewAction(
+              icon = {
+                Icon(
+                  painter = painterResource(R.drawable.artist),
+                  contentDescription = null,
+                  modifier = Modifier.size(28.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              },
+              text = stringResource(R.string.view_artist),
+              onClick = {
+                if (song.artists.size == 1) {
+                  navController.navigate("artist/${song.artists[0].id}")
                   onDismiss()
-                  playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
-                },
-              )
-            } else null,
+                } else {
+                  showSelectArtistDialog = true
+                }
+              },
+            ),
             NewAction(
               icon = {
                 Icon(
@@ -441,25 +443,25 @@ fun SongMenu(
               text = stringResource(R.string.add_to_an_playlist),
               onClick = { showChoosePlaylistDialog = true },
             ),
-            NewAction(
-              icon = {
-                Icon(
-                  painter = painterResource(R.drawable.share),
-                  contentDescription = null,
-                  modifier = Modifier.size(28.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              },
-              text = stringResource(R.string.share),
-              onClick = {
-                if (song.song.isLocal) {
+            if (song.song.albumId != null) {
+              NewAction(
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.album),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                },
+                text = stringResource(R.string.view_album),
+                onClick = {
                   onDismiss()
-                  shareLocalAudio(context, song.id, song.format?.mimeType)
-                } else {
-                  showShareOptionsDialog = true
-                }
-              },
-            ),
+                  navController.navigate("album/${song.song.albumId}")
+                },
+              )
+            } else {
+              null
+            },
           ),
         columns = 3,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
@@ -953,44 +955,42 @@ fun SongMenu(
       Material3MenuGroup(
         items =
           buildList {
-            add(
-              Material3MenuItemData(
-                title = { Text(text = stringResource(R.string.view_artist)) },
-                description = { Text(text = song.artists.joinToString { it.name }) },
-                icon = {
-                  Icon(
-                    painter = painterResource(R.drawable.artist),
-                    contentDescription = null,
-                  )
-                },
-                onClick = {
-                  if (song.artists.size == 1) {
-                    navController.navigate("artist/${song.artists[0].id}")
-                    onDismiss()
-                  } else {
-                    showSelectArtistDialog = true
-                  }
-                },
-              ),
-            )
-            if (song.song.albumId != null) {
+            if (!isGuest && !song.song.isLocal) {
               add(
                 Material3MenuItemData(
-                  title = { Text(text = stringResource(R.string.view_album)) },
-                  description = { song.song.albumName?.let { Text(text = it) } },
+                  title = { Text(text = stringResource(R.string.start_radio)) },
                   icon = {
                     Icon(
-                      painter = painterResource(R.drawable.album),
+                      painter = painterResource(R.drawable.radio),
                       contentDescription = null,
                     )
                   },
                   onClick = {
                     onDismiss()
-                    navController.navigate("album/${song.song.albumId}")
+                    playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
                   },
                 ),
               )
             }
+            add(
+              Material3MenuItemData(
+                title = { Text(text = stringResource(R.string.share)) },
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.share),
+                    contentDescription = null,
+                  )
+                },
+                onClick = {
+                  if (song.song.isLocal) {
+                    onDismiss()
+                    shareLocalAudio(context, song.id, song.format?.mimeType)
+                  } else {
+                    showShareOptionsDialog = true
+                  }
+                },
+              ),
+            )
             if (!song.song.isLocal) {
               add(
                 Material3MenuItemData(

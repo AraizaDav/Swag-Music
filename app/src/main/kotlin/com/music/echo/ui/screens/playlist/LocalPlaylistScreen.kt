@@ -140,6 +140,7 @@ import echo.music.iad1tya.playback.DownloadUtil
 import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.ui.component.ActionPromptDialog
+import echo.music.iad1tya.ui.component.CollectionDownloadButton
 import echo.music.iad1tya.ui.component.DefaultDialog
 import echo.music.iad1tya.ui.component.DraggableScrollbar
 import echo.music.iad1tya.ui.component.EmptyPlaceholder
@@ -1327,29 +1328,20 @@ fun LocalPlaylistHeader(
         )
       }
 
-      echo.music.iad1tya.ui.component.MixPlayButton {
-        if (songs.isNotEmpty()) {
-          scope.launch(Dispatchers.IO) {
-            context.recordRecentHomeCollection(
-              RecentHomeCollectionType.PLAYLIST,
-              playlist.playlist.id,
-              playlist.playlist.name,
-              playlist.playlist.thumbnailUrl,
-            )
-          }
-        }
-        playerConnection.playQueue(
-          ListQueue(
-            title = playlist.playlist.name,
-            sourceKey = "local-playlist:${playlist.playlist.id}",
-            items =
-              songs.map { it.song.toMediaItem() }.let { all ->
-                val at = if (all.isEmpty()) 0 else kotlin.random.Random.nextInt(all.size)
-                all.drop(at) + all.take(at)
-              },
-          ),
-        )
-      }
+      CollectionDownloadButton(
+        downloadState = downloadState,
+        onDownloadMissing = {
+          downloadUtil.enqueueMissingDownloads(
+            context,
+            songs.map { row ->
+              DownloadRequest.Builder(row.song.id, row.song.id.toUri())
+                .setCustomCacheKey(row.song.id)
+                .setData(row.song.song.title.toByteArray())
+                .build()
+            },
+          )
+        },
+      )
 
       TextButton(
         onClick = {
@@ -1440,40 +1432,35 @@ fun LocalPlaylistHeader(
               onDelete = onshowDeletePlaylistDialog,
               onModifyWithAi = { showAiModifyDialog = true },
               onDownload = {
-                val downloads = downloadUtil.downloads.value
-                val missingSongs = songs.filter { song ->
-                  !DownloadUtil.hasDownload(song.song.id, downloads)
-                }
-                if (missingSongs.isNotEmpty()) {
-                  missingSongs.forEach { song ->
-                    val downloadRequest =
-                      DownloadRequest.Builder(song.song.id, song.song.id.toUri())
-                        .setCustomCacheKey(song.song.id)
-                        .setData(song.song.song.title.toByteArray())
-                        .build()
-                    DownloadService.sendAddDownload(
-                      context,
-                      ExoDownloadService::class.java,
-                      downloadRequest,
-                      false,
-                    )
-                  }
-                } else if (downloadState == Download.STATE_COMPLETED) {
+                if (downloadState == Download.STATE_COMPLETED) {
                   onShowRemoveDownloadDialog()
                 } else {
-                  songs.forEach { song ->
-                    DownloadService.sendRemoveDownload(
-                      context,
-                      ExoDownloadService::class.java,
-                      song.song.id,
-                      false,
-                    )
-                  }
+                  downloadUtil.enqueueMissingDownloads(
+                    context,
+                    songs.map { row ->
+                      DownloadRequest.Builder(row.song.id, row.song.id.toUri())
+                        .setCustomCacheKey(row.song.id)
+                        .setData(row.song.song.title.toByteArray())
+                        .build()
+                    },
+                  )
                 }
               },
               onExport = { onExport() },
               onQueue = {
                 playerConnection.addToQueue(items = songs.map { it.song.toMediaItem() })
+              },
+              onMix = {
+                playerConnection.service.startMixSession(false)
+                val items = songs.map { it.song.toMediaItem() }
+                val start = items.indices.randomOrNull() ?: 0
+                playerConnection.playQueue(
+                  ListQueue(
+                    title = playlist.playlist.name,
+                    sourceKey = "local-playlist:${playlist.playlist.id}",
+                    items = items.drop(start) + items.take(start),
+                  ),
+                )
               },
               onDismiss = { menuState.dismiss() },
             )

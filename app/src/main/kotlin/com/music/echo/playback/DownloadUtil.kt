@@ -11,6 +11,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
@@ -89,6 +91,8 @@ constructor(
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val dbSyncMutex = Mutex()
   private val clearGeneration = AtomicLong(0L)
+  private val enqueueLock = Any()
+  private val pendingEnqueueIds = mutableSetOf<String>()
 
   val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
@@ -343,11 +347,11 @@ constructor(
         databaseProvider,
         downloadCache,
         dataSourceFactory,
-        Executors.newFixedThreadPool(2),
+        Executors.newFixedThreadPool(DOWNLOAD_WORKER_COUNT),
       )
       .apply {
-        // Leave network and CPU headroom for uninterrupted foreground playback.
-        maxParallelDownloads = 2
+        // A bounded pool keeps playlist downloads moving while leaving resources for playback.
+        maxParallelDownloads = MAX_PARALLEL_DOWNLOADS
         minRetryCount = 5
         addListener(
           object : DownloadManager.Listener {
@@ -359,6 +363,7 @@ constructor(
               downloads.update { map ->
                 map.toMutableMap().apply { set(download.request.id, download) }
               }
+              synchronized(enqueueLock) { pendingEnqueueIds.remove(download.request.id) }
 
               val generation = clearGeneration.get()
               scope.launch {
@@ -409,6 +414,7 @@ constructor(
               downloads.update { map ->
                 map.toMutableMap().apply { remove(download.request.id) }
               }
+              synchronized(enqueueLock) { pendingEnqueueIds.remove(download.request.id) }
               scope.launch {
                 dbSyncMutex.withLock {
                   database.updateDownloadedInfo(download.request.id, false, null)
@@ -485,9 +491,53 @@ constructor(
 
   fun getDownload(songId: String): Flow<Download?> = downloads.map { it[songId] }
 
+  /**
+   * Queues only stream-backed songs that are not already queued, downloading, or complete.
+   * Local MediaStore content URIs are already available offline and must never be handed to the
+   * YouTube stream resolver.
+   */
+  fun enqueueMissingDownloads(context: Context, requests: Collection<DownloadRequest>): Int {
+    val current = downloads.value
+    val toEnqueue =
+      synchronized(enqueueLock) {
+        requests
+          .asSequence()
+          .distinctBy { it.id }
+          .filterNot { isLocalMediaId(it.id) || hasDownload(it.id, current) }
+          .filter { pendingEnqueueIds.add(it.id) }
+          .toList()
+      }
+
+    val generation = clearGeneration.get()
+    scope.launch {
+      toEnqueue.forEach { request ->
+        synchronized(enqueueLock) {
+          if (generation == clearGeneration.get()) {
+            runCatching {
+              DownloadService.sendAddDownload(
+                context,
+                ExoDownloadService::class.java,
+                request,
+                false,
+              )
+            }.onFailure {
+              pendingEnqueueIds.remove(request.id)
+            }
+          } else {
+            pendingEnqueueIds.remove(request.id)
+          }
+        }
+      }
+    }
+    return toEnqueue.size
+  }
+
   fun clearAllDownloads() {
-    clearGeneration.incrementAndGet()
-    downloadManager.removeAllDownloads()
+    synchronized(enqueueLock) {
+      clearGeneration.incrementAndGet()
+      pendingEnqueueIds.clear()
+      downloadManager.removeAllDownloads()
+    }
     scope.launch {
       dbSyncMutex.withLock {
         database.clearAllDownloadedInfo()
@@ -502,6 +552,11 @@ constructor(
   companion object {
     /** Prefix stored in DownloadRequest.data to distinguish auto-downloads from manual ones. */
     const val AUTO_DOWNLOAD_DATA_PREFIX = "echomusic:auto-download:"
+    const val MAX_PARALLEL_DOWNLOADS = 6
+    private const val DOWNLOAD_WORKER_COUNT = 6
+
+    fun isLocalMediaId(songId: String): Boolean =
+      songId.startsWith("content://media/") || songId.startsWith("file://")
 
     fun autoDownloadData(title: String): ByteArray =
       (AUTO_DOWNLOAD_DATA_PREFIX + title).toByteArray(Charsets.UTF_8)
@@ -534,7 +589,7 @@ constructor(
       downloads: Map<String, Download>,
     ): Int {
       if (songIds.isNullOrEmpty()) return Download.STATE_STOPPED
-      return if (songIds.all { downloads[it]?.state == Download.STATE_COMPLETED }) {
+      return if (songIds.all { isLocalMediaId(it) || downloads[it]?.state == Download.STATE_COMPLETED }) {
         Download.STATE_COMPLETED
       } else if (
         songIds.any {

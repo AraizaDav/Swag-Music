@@ -32,6 +32,7 @@ fun LocalPlaylistMenu(
   onExport: () -> Unit,
   onModifyWithAi: () -> Unit,
   onQueue: () -> Unit,
+  onMix: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   val listenTogetherManager = LocalListenTogetherManager.current
@@ -146,6 +147,17 @@ fun LocalPlaylistMenu(
           },
           onClick = {
             onQueue()
+            onDismiss()
+          },
+        ),
+      )
+      add(
+        Material3MenuItemData(
+          title = { Text(stringResource(R.string.mix_source_beta)) },
+          description = { Text(stringResource(R.string.mix_source_desc)) },
+          icon = { Icon(painter = painterResource(R.drawable.ic_mix_beta), contentDescription = null) },
+          onClick = {
+            onMix()
             onDismiss()
           },
         ),

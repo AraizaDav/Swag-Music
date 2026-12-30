@@ -542,6 +542,9 @@
     <string name="minutes_label">Minutos</string>
     <string name="seconds_label">Segundos</string>
 
+    <string name="playlist_offline_not_downloaded">Esta playlist no está descargada. Conéctate a internet para cargarla.</string>
+    <string name="clear_all">Borrar todo</string>
+
     <!-- Liquid Glass Effects -->
     <string name="liquid_glass">Liquid Glass (Beta)</string>
     <string name="player_background_liquid_glass">Liquid Glass</string>

@@ -75,6 +75,7 @@ import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.db.entities.SpeedDialItem
 import echo.music.iad1tya.extensions.toMediaItem
 import echo.music.iad1tya.generate.trackKeyOf
+import echo.music.iad1tya.playback.DownloadUtil
 import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.ui.component.AlbumListItem
@@ -129,20 +130,7 @@ fun AlbumMenu(
   LaunchedEffect(songs) {
     if (songs.isEmpty()) return@LaunchedEffect
     downloadUtil.downloads.collect { downloads ->
-      downloadState =
-        if (songs.all { downloads[it.id]?.state == STATE_COMPLETED }) {
-          STATE_COMPLETED
-        } else if (
-          songs.all {
-            downloads[it.id]?.state == STATE_QUEUED ||
-              downloads[it.id]?.state == STATE_DOWNLOADING ||
-              downloads[it.id]?.state == STATE_COMPLETED
-          }
-        ) {
-          STATE_DOWNLOADING
-        } else {
-          STATE_STOPPED
-        }
+      downloadState = DownloadUtil.computeDownloadState(songs.map { it.id }, downloads)
     }
   }
 
@@ -329,6 +317,42 @@ fun AlbumMenu(
                 },
               )
 
+              NewAction(
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.ic_mix_beta),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                },
+                text = stringResource(R.string.mix_source_beta),
+                onClick = {
+                  if (songs.isNotEmpty()) {
+                    scope.launch {
+                      context.recordRecentHomeCollection(
+                        RecentHomeCollectionType.ALBUM,
+                        album.id,
+                        album.title,
+                        album.album.thumbnailUrl,
+                      )
+                      playerConnection.service.startMixSession(false)
+                      val items = songs.map(Song::toMediaItem)
+                      val start = items.indices.randomOrNull() ?: 0
+                      playerConnection.playQueue(
+                        ListQueue(
+                          title = album.album.title,
+                          items = items.drop(start) + items.take(start),
+                          sourceKey = "album:${album.album.id}",
+                        ),
+                      )
+                      onDismiss()
+                    }
+                  } else {
+                    onDismiss()
+                  }
+                },
+              )
               NewAction(
                 icon = {
                   Icon(
@@ -524,19 +548,15 @@ fun AlbumMenu(
                     Icon(painter = painterResource(R.drawable.download), contentDescription = null)
                   },
                   onClick = {
-                    songs.forEach { song ->
-                      val downloadRequest =
+                    downloadUtil.enqueueMissingDownloads(
+                      context,
+                      songs.map { song ->
                         DownloadRequest.Builder(song.id, song.id.toUri())
                           .setCustomCacheKey(song.id)
                           .setData(song.song.title.toByteArray())
                           .build()
-                      DownloadService.sendAddDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        downloadRequest,
-                        false,
-                      )
-                    }
+                      },
+                    )
                   },
                 )
               }

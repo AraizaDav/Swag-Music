@@ -23,6 +23,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import echo.music.iad1tya.ui.component.EchoSwitch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,6 +56,7 @@ import echo.music.iad1tya.constants.EnableExportAsMp3Key
 import echo.music.iad1tya.constants.ExportDirectoryUriKey
 import echo.music.iad1tya.constants.ExportedSongIdsKey
 import echo.music.iad1tya.constants.ExportingSongIdsKey
+import echo.music.iad1tya.constants.AutoDownloadPlaylistsKey
 import echo.music.iad1tya.constants.InnerTubeCookieKey
 import echo.music.iad1tya.db.entities.Playlist
 import echo.music.iad1tya.db.entities.PlaylistSong
@@ -62,6 +64,7 @@ import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.db.entities.SpeedDialItem
 import echo.music.iad1tya.extensions.toMediaItem
 import echo.music.iad1tya.playback.AudioExportService
+import echo.music.iad1tya.playback.DownloadUtil
 import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.playback.queues.YouTubeQueue
@@ -73,6 +76,9 @@ import echo.music.iad1tya.ui.component.NewActionGrid
 import echo.music.iad1tya.ui.component.PlaylistListItem
 import echo.music.iad1tya.ui.component.TextFieldDialog
 import echo.music.iad1tya.utils.RecentHomeCollectionType
+import echo.music.iad1tya.utils.dataStore
+import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.flow.map
 import echo.music.iad1tya.utils.recordRecentHomeCollection
 import echo.music.iad1tya.utils.rememberPreference
 import java.time.LocalDateTime
@@ -96,8 +102,33 @@ fun PlaylistMenu(
   val playerConnection = LocalPlayerConnection.current ?: return
   val listenTogetherManager = LocalListenTogetherManager.current
   val isGuest = listenTogetherManager?.isGuestPlaybackRestricted == true
+  val autoDownloadPlaylistIds by
+    remember(context) { context.dataStore.data.map { it[AutoDownloadPlaylistsKey].orEmpty() } }
+      .collectAsState(initial = emptySet())
+  val autoDownloadEnabled = playlist.id in autoDownloadPlaylistIds
   val dbPlaylist by database.playlist(playlist.id).collectAsState(initial = playlist)
   var songs by remember { mutableStateOf(emptyList<Song>()) }
+
+  fun setAutoDownloadEnabled(enabled: Boolean) {
+    coroutineScope.launch(Dispatchers.IO) {
+      context.dataStore.edit { preferences ->
+        val playlistIds = preferences[AutoDownloadPlaylistsKey].orEmpty().toMutableSet()
+        if (enabled) playlistIds.add(playlist.id) else playlistIds.remove(playlist.id)
+        preferences[AutoDownloadPlaylistsKey] = playlistIds
+      }
+      if (enabled) {
+        downloadUtil.enqueueMissingDownloads(
+          context,
+          songs.map { song ->
+            DownloadRequest.Builder(song.id, song.id.toUri())
+              .setCustomCacheKey(song.id)
+              .setData(song.song.title.toByteArray())
+              .build()
+          },
+        )
+      }
+    }
+  }
 
   val (innerTubeCookie) = rememberPreference(InnerTubeCookieKey, "")
   val isSignedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
@@ -181,19 +212,7 @@ fun PlaylistMenu(
     if (songs.isEmpty()) return@LaunchedEffect
     downloadUtil.downloads.collect { downloads ->
       downloadState =
-        if (songs.all { downloads[it.id]?.state == Download.STATE_COMPLETED }) {
-          Download.STATE_COMPLETED
-        } else if (
-          songs.all {
-            downloads[it.id]?.state == Download.STATE_QUEUED ||
-              downloads[it.id]?.state == Download.STATE_DOWNLOADING ||
-              downloads[it.id]?.state == Download.STATE_COMPLETED
-          }
-        ) {
-          Download.STATE_DOWNLOADING
-        } else {
-          Download.STATE_STOPPED
-        }
+        DownloadUtil.computeDownloadState(songs.map { it.id }, downloads)
     }
   }
 
@@ -383,6 +402,42 @@ fun PlaylistMenu(
               NewAction(
                 icon = {
                   Icon(
+                    painter = painterResource(R.drawable.ic_mix_beta),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                },
+                text = stringResource(R.string.mix_source_beta),
+                onClick = {
+                  if (songs.isNotEmpty()) {
+                    coroutineScope.launch {
+                      context.recordRecentHomeCollection(
+                        RecentHomeCollectionType.PLAYLIST,
+                        playlist.playlist.id,
+                        playlist.playlist.name,
+                        playlist.playlist.thumbnailUrl,
+                      )
+                      playerConnection.service.startMixSession(false)
+                      val items = songs.map(Song::toMediaItem)
+                      val start = items.indices.randomOrNull() ?: 0
+                      playerConnection.playQueue(
+                        ListQueue(
+                          title = playlist.playlist.name,
+                          sourceKey = "local-playlist:${playlist.playlist.id}",
+                          items = items.drop(start) + items.take(start),
+                        ),
+                      )
+                      onDismiss()
+                    }
+                  } else {
+                    onDismiss()
+                  }
+                },
+              )
+              NewAction(
+                icon = {
+                  Icon(
                     painter = painterResource(R.drawable.shuffle),
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
@@ -531,6 +586,19 @@ fun PlaylistMenu(
             if (editable && autoPlaylist != true && !isGuest) {
               add(
                 Material3MenuItemData(
+                  title = { Text("Download new songs automatically") },
+                  description = { Text("Download tracks as they are added to this playlist") },
+                  trailingContent = {
+                    EchoSwitch(
+                      checked = autoDownloadEnabled,
+                      onCheckedChange = ::setAutoDownloadEnabled,
+                    )
+                  },
+                  onClick = { setAutoDownloadEnabled(!autoDownloadEnabled) },
+                ),
+              )
+              add(
+                Material3MenuItemData(
                   title = { Text(text = stringResource(R.string.edit)) },
                   description = { Text(text = stringResource(R.string.edit_desc)) },
                   icon = {
@@ -640,19 +708,15 @@ fun PlaylistMenu(
                         )
                       },
                       onClick = {
-                        songs.forEach { song ->
-                          val downloadRequest =
+                        downloadUtil.enqueueMissingDownloads(
+                          context,
+                          songs.map { song ->
                             DownloadRequest.Builder(song.id, song.id.toUri())
                               .setCustomCacheKey(song.id)
                               .setData(song.song.title.toByteArray())
                               .build()
-                          DownloadService.sendAddDownload(
-                            context,
-                            ExoDownloadService::class.java,
-                            downloadRequest,
-                            false,
-                          )
-                        }
+                          },
+                        )
                       },
                     )
                   }
