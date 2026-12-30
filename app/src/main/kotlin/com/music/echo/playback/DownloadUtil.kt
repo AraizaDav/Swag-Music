@@ -36,6 +36,7 @@ import echo.music.iad1tya.lyrics.LyricsProviderRegistry
 import echo.music.iad1tya.lyrics.LyricsUtils
 import echo.music.iad1tya.ui.utils.resize
 import echo.music.iad1tya.utils.YTPlayerUtils
+import echo.music.iad1tya.utils.isLocalMediaId
 import echo.music.iad1tya.utils.dataStore
 import echo.music.iad1tya.utils.enumPreference
 import java.net.Inet4Address
@@ -555,8 +556,7 @@ constructor(
     const val MAX_PARALLEL_DOWNLOADS = 6
     private const val DOWNLOAD_WORKER_COUNT = 6
 
-    fun isLocalMediaId(songId: String): Boolean =
-      songId.startsWith("content://media/") || songId.startsWith("file://")
+    fun isLocalMediaId(songId: String): Boolean = songId.isLocalMediaId()
 
     fun autoDownloadData(title: String): ByteArray =
       (AUTO_DOWNLOAD_DATA_PREFIX + title).toByteArray(Charsets.UTF_8)

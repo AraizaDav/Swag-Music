@@ -352,25 +352,28 @@ fun OldPlayerMenu(
       ),
   ) {
     item {
-      val startingRadioText = stringResource(R.string.starting_radio)
       NewActionGrid(
         actions =
           listOfNotNull(
-            if (!isListenTogetherGuest) {
+            if (artists.isNotEmpty()) {
               NewAction(
                 icon = {
                   Icon(
-                    painter = painterResource(R.drawable.radio),
+                    painter = painterResource(R.drawable.artist),
                     contentDescription = null,
                     modifier = Modifier.size(32.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
-                text = stringResource(R.string.start_an_radio),
+                text = stringResource(R.string.view_artist),
                 onClick = {
-                  Toast.makeText(context, startingRadioText, Toast.LENGTH_SHORT).show()
-                  playerConnection.startRadioSeamlessly()
-                  onDismiss()
+                  if (artists.size == 1) {
+                    navController.navigate("artist/${artists[0].id}")
+                    playerBottomSheetState.collapseSoft()
+                    onDismiss()
+                  } else {
+                    showSelectArtistDialog = true
+                  }
                 },
               )
             } else null,
@@ -386,20 +389,26 @@ fun OldPlayerMenu(
               text = stringResource(R.string.add_to_an_playlist),
               onClick = { showChoosePlaylistDialog = true },
             ),
-            NewAction(
-              icon = {
-                Icon(
-                  painter = painterResource(R.drawable.share),
-                  contentDescription = null,
-                  modifier = Modifier.size(32.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              },
-              text = stringResource(R.string.share),
-              onClick = { showShareOptionsDialog = true },
-            ),
+            mediaMetadata.album?.let { album ->
+              NewAction(
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.album),
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                },
+                text = stringResource(R.string.view_album),
+                onClick = {
+                  navController.navigate("album/${album.id}")
+                  playerBottomSheetState.collapseSoft()
+                  onDismiss()
+                },
+              )
+            },
           ),
-        columns = if (isListenTogetherGuest) 2 else 3,
+        columns = 3,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
       )
     }
@@ -756,36 +765,37 @@ fun OldPlayerMenu(
       Material3MenuGroup(
         items =
           buildList {
-            if (artists.isNotEmpty()) {
+            if (!isListenTogetherGuest) {
               add(
                 Material3MenuItemData(
-                  title = { Text(text = stringResource(R.string.view_artist)) },
-                  description = {
-                    Text(
-                      text = mediaMetadata.artists.joinToString { it.name },
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  },
+                  title = { Text(text = stringResource(R.string.start_radio)) },
                   icon = {
                     Icon(
-                      painter = painterResource(R.drawable.artist),
+                      painter = painterResource(R.drawable.radio),
                       contentDescription = null,
                       modifier = Modifier.size(24.dp),
                     )
                   },
                   onClick = {
-                    if (mediaMetadata.artists.size == 1) {
-                      navController.navigate("artist/${mediaMetadata.artists[0].id}")
-                      playerBottomSheetState.collapseSoft()
-                      onDismiss()
-                    } else {
-                      showSelectArtistDialog = true
-                    }
+                    playerConnection.startRadioSeamlessly()
+                    onDismiss()
                   },
                 ),
               )
             }
+            add(
+              Material3MenuItemData(
+                title = { Text(text = stringResource(R.string.share)) },
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.share),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                  )
+                },
+                onClick = { showShareOptionsDialog = true },
+              ),
+            )
 
             val isInLibrary = librarySong?.song?.inLibrary != null
             add(

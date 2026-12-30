@@ -8,6 +8,8 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -129,48 +131,50 @@ object ExtraAudioSources {
       null
     }
 
-  private fun resolveMonochrome(
+  private suspend fun resolveMonochrome(
     queries: List<Triple<String, String, String>>,
     durationMs: Long?,
   ): ExtraStreamResult? =
-    runCatching {
-      var matchedId: String? = null
-      for ((query, wantTitle, wantArtist) in queries) {
-        val url = "$MONOCHROME_SERVER/search/tracks?q=${encode(query)}&limit=5"
-        val req =
-          Request.Builder()
-            .url(url)
-            .header("Accept", "application/json")
-            .header("User-Agent", USER_AGENT)
-            .build()
-        val body =
-          httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) null else resp.body?.string()
-          } ?: continue
+    kotlinx.coroutines.coroutineScope {
+      // Search query variants concurrently; waiting on each network round trip serially made
+      // this optional source delay the normal YouTube fallback by several seconds.
+      val matchedId =
+        queries
+          .map { (query, wantTitle, wantArtist) ->
+            async {
+              runCatching {
+                val url = "$MONOCHROME_SERVER/search/tracks?q=${encode(query)}&limit=5"
+                val req =
+                  Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/json")
+                    .header("User-Agent", USER_AGENT)
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                  if (!resp.isSuccessful) return@async null
+                  TrackMatcher.selectBestMatch(
+                    parseMonochromeCandidates(resp.body?.string().orEmpty()),
+                    wantTitle,
+                    wantArtist,
+                    durationMs,
+                  )
+                }
+              }.getOrNull()
+            }
+          }
+          .awaitAll()
+          .firstOrNull { it != null }
+          ?: return@coroutineScope null
 
-        val candidates = parseMonochromeCandidates(body)
-        matchedId = TrackMatcher.selectBestMatch(candidates, wantTitle, wantArtist, durationMs)
-        if (matchedId != null) break
-      }
-      val trackId = matchedId ?: return@runCatching null
-
-      val streamUrl = "$MONOCHROME_SERVER/track/$trackId"
-      val headReq =
-        Request.Builder()
-          .url(streamUrl)
-          .header("User-Agent", USER_AGENT)
-          .header("Range", "bytes=0-41")
-          .build()
-      val ok = httpClient.newCall(headReq).execute().use { it.isSuccessful }
-      if (!ok) return@runCatching null
-
+      // Media3 will open and validate the selected stream itself. A preliminary Range request
+      // duplicated DNS/TLS and server work before playback could even begin.
       ExtraStreamResult(
-        url = streamUrl,
+        url = "$MONOCHROME_SERVER/track/$matchedId",
         sourceName = "Monochrome",
         qualityLabel = "FLAC Lossless",
         codec = "FLAC",
       )
-    }.getOrNull()
+    }
 
   internal fun parseMonochromeCandidates(body: String): List<TrackMatcher.MatchCandidate<String>> {
     val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return emptyList()

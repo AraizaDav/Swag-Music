@@ -5224,16 +5224,28 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (
       mediaId != null &&
         mediaId !in brokenDownloads &&
+        downloadUtil.downloads.value[mediaId]?.state ==
+          androidx.media3.exoplayer.offline.Download.STATE_COMPLETED &&
         isNetworkConnected.value &&
         !isAudioRendererError(error) &&
         !isRateLimitedError(error) &&
         runCatching { downloadCache.getCachedSpans(mediaId).isNotEmpty() }.getOrDefault(false)
     ) {
       brokenDownloads += mediaId
-      android.util.Log.i("Automix", "playback: the download of $mediaId could not be read (${error.message}), streaming it instead")
+      android.util.Log.i(
+        "Automix",
+        "Playback could not read completed download $mediaId (${error.message}); removing it and streaming instead",
+      )
       invalidateSongUrls(mediaId)
       retryJob?.cancel()
       retryJob = scope.launch {
+        // Remove the damaged resource and its DownloadManager entry before retrying. Clearing only
+        // playerCache leaves downloadCache first in the read chain, so prepare() would read the
+        // same corrupt bytes again and surface IO_UNSPECIFIED indefinitely.
+        runCatching { downloadCache.removeResource(mediaId) }
+          .onFailure { Timber.tag(TAG).w(it, "Failed to clear damaged download for $mediaId") }
+        runCatching { downloadUtil.downloadManager.removeDownload(mediaId) }
+          .onFailure { Timber.tag(TAG).w(it, "Failed to remove damaged download entry for $mediaId") }
         player.seekTo(player.currentMediaItemIndex, player.currentPosition)
         player.prepare()
         if (player.playWhenReady) player.play()

@@ -3590,13 +3590,14 @@ fun BottomSheetPlayer(
                 isNothing && showSeekButtons -> 60.dp
                 isNothing -> 86.dp
                 showSeekButtons -> 62.dp
-                else -> 92.dp
+                else -> 80.dp
               }
             val sideTransportSize =
               when {
                 isNothing && showSeekButtons -> 54.dp
                 isNothing -> 68.dp
-                else -> mainButtonSize
+                showSeekButtons -> 54.dp
+                else -> 62.dp
               }
             val mainButtonSquircle =
               if (isNothing) CircleShape

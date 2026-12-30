@@ -16,6 +16,7 @@ import echo.music.iad1tya.LocalListenTogetherManager
 import echo.music.iad1tya.R
 import echo.music.iad1tya.db.entities.Playlist
 import echo.music.iad1tya.db.entities.PlaylistSong
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.Material3MenuGroup
 import echo.music.iad1tya.ui.component.Material3MenuItemData
 
@@ -25,6 +26,8 @@ fun LocalPlaylistMenu(
   songs: List<PlaylistSong>,
   context: Context,
   downloadState: Int,
+  autoDownloadEnabled: Boolean,
+  onAutoDownloadChanged: (Boolean) -> Unit,
   onEdit: () -> Unit,
   onSync: () -> Unit,
   onDelete: () -> Unit,
@@ -78,6 +81,22 @@ fun LocalPlaylistMenu(
   val isYouTubePlaylist = playlist.playlist.browseId != null
 
   val menuItems = buildList {
+    if (playlist.playlist.isEditable && !isGuest) {
+      add(
+        Material3MenuItemData(
+          title = { Text("Download new songs automatically") },
+          description = { Text("Download tracks as they are added to this playlist") },
+          trailingContent = {
+            EchoSwitch(
+              checked = autoDownloadEnabled,
+              onCheckedChange = onAutoDownloadChanged,
+            )
+          },
+          onClick = { onAutoDownloadChanged(!autoDownloadEnabled) },
+        ),
+      )
+    }
+
     add(
       Material3MenuItemData(
         title = { Text(stringResource(R.string.edit)) },

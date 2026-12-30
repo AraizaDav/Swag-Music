@@ -352,20 +352,24 @@ fun YouTubeSongMenu(
       NewActionGrid(
         actions =
           listOfNotNull(
-            if (!isGuest) {
+            if (artists.isNotEmpty()) {
               NewAction(
                 icon = {
                   Icon(
-                    painter = painterResource(R.drawable.radio),
+                    painter = painterResource(R.drawable.artist),
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
-                text = stringResource(R.string.start_radio),
+                text = stringResource(R.string.view_artist),
                 onClick = {
-                  playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
-                  onDismiss()
+                  if (artists.size == 1) {
+                    navController.navigate("artist/${artists[0].id}")
+                    onDismiss()
+                  } else {
+                    showSelectArtistDialog = true
+                  }
                 },
               )
             } else null,
@@ -381,18 +385,23 @@ fun YouTubeSongMenu(
               text = stringResource(R.string.add_to_an_playlist),
               onClick = { showChoosePlaylistDialog = true },
             ),
-            NewAction(
-              icon = {
-                Icon(
-                  painter = painterResource(R.drawable.share),
-                  contentDescription = null,
-                  modifier = Modifier.size(28.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              },
-              text = stringResource(R.string.share),
-              onClick = { showShareOptionsDialog = true },
-            ),
+            song.album?.let { album ->
+              NewAction(
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.album),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                },
+                text = stringResource(R.string.view_album),
+                onClick = {
+                  navController.navigate("album/${album.id}")
+                  onDismiss()
+                },
+              )
+            },
           ),
         columns = 3,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
@@ -739,46 +748,35 @@ fun YouTubeSongMenu(
       Material3MenuGroup(
         items =
           buildList {
-            if (artists.isNotEmpty()) {
+            if (!isGuest) {
               add(
                 Material3MenuItemData(
-                  title = { Text(text = stringResource(R.string.view_artist)) },
-                  description = { Text(text = song.artists.joinToString { it.name }) },
+                  title = { Text(text = stringResource(R.string.start_radio)) },
                   icon = {
                     Icon(
-                      painter = painterResource(R.drawable.artist),
+                      painter = painterResource(R.drawable.radio),
                       contentDescription = null,
                     )
                   },
                   onClick = {
-                    if (artists.size == 1) {
-                      navController.navigate("artist/${artists[0].id}")
-                      onDismiss()
-                    } else {
-                      showSelectArtistDialog = true
-                    }
-                  },
-                ),
-              )
-            }
-            song.album?.let { album ->
-              add(
-                Material3MenuItemData(
-                  title = { Text(text = stringResource(R.string.view_album)) },
-                  description = { Text(text = album.name) },
-                  icon = {
-                    Icon(
-                      painter = painterResource(R.drawable.album),
-                      contentDescription = null,
-                    )
-                  },
-                  onClick = {
-                    navController.navigate("album/${album.id}")
+                    playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
                     onDismiss()
                   },
                 ),
               )
             }
+            add(
+              Material3MenuItemData(
+                title = { Text(text = stringResource(R.string.share)) },
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.share),
+                    contentDescription = null,
+                  )
+                },
+                onClick = { showShareOptionsDialog = true },
+              ),
+            )
             add(
               Material3MenuItemData(
                 title = { Text(text = stringResource(R.string.details)) },

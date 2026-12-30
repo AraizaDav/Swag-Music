@@ -124,6 +124,7 @@ import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.LocalSyncUtils
 import echo.music.iad1tya.R
+import echo.music.iad1tya.constants.AutoDownloadPlaylistsKey
 import echo.music.iad1tya.constants.DarkModeKey
 import echo.music.iad1tya.constants.PlaylistEditLockKey
 import echo.music.iad1tya.constants.PlaylistSongSortDescendingKey
@@ -918,6 +919,8 @@ fun LocalPlaylistHeader(
 
   val downloadUtil = LocalDownloadUtil.current
   var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
+  val (autoDownloadPlaylistIds, onAutoDownloadPlaylistIdsChange) =
+    rememberPreference(AutoDownloadPlaylistsKey, emptySet<String>())
 
   val liked = playlist.playlist.bookmarkedAt != null
   val editable: Boolean = playlist.playlist.isEditable
@@ -1402,6 +1405,24 @@ fun LocalPlaylistHeader(
               songs = songs,
               context = context,
               downloadState = downloadState,
+              autoDownloadEnabled = playlist.id in autoDownloadPlaylistIds,
+              onAutoDownloadChanged = { enabled ->
+                val updatedIds =
+                  if (enabled) autoDownloadPlaylistIds + playlist.id
+                  else autoDownloadPlaylistIds - playlist.id
+                onAutoDownloadPlaylistIdsChange(updatedIds)
+                if (enabled) {
+                  downloadUtil.enqueueMissingDownloads(
+                    context,
+                    songs.map { row ->
+                      DownloadRequest.Builder(row.song.id, row.song.id.toUri())
+                        .setCustomCacheKey(row.song.id)
+                        .setData(row.song.song.title.toByteArray())
+                        .build()
+                    },
+                  )
+                }
+              },
               onEdit = onShowEditDialog,
               onSync = {
                 scope.launch(Dispatchers.IO) {
