@@ -91,7 +91,8 @@
     "Downloads: only list fully downloaded collections as downloaded; preserve Download state until every playlist or album song is available offline.",
     "Playback: reduce excessive stream prebuffering so streaming uses a bounded buffer and leaves bandwidth for background downloads.",
     "Downloads and backups: treat local files as already downloaded, mark collections complete at 92% with a list of missing songs, validate SQLite backups before restore, and clear stale remote-download flags after restore.",
-    "Player: increase mini-player height, add a docked capsule style, and keep classic player corner controls at a fixed square size."
+    "Player: increase mini-player height, add a docked capsule style, and keep classic player corner controls at a fixed square size.",
+    "App: update release version to 6.8.8 (versionCode 186)."
   ],
   "contributors": [
     "PurveshShinde"
