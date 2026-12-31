@@ -51,6 +51,8 @@ class ChunkedDataSource(
   private var chunkRemaining = 0L
   private var chunkOpen = false
   private var rangeBytes = chunkBytes
+  private var prefetchedPrefix: ByteArray? = null
+  private var prefetchedOffset = 0
 
   /** Set when the request can't be improved on, and is simply forwarded. */
   private var passthrough = false
@@ -67,6 +69,8 @@ class ChunkedDataSource(
   override fun open(dataSpec: DataSpec): Long {
     baseSpec = dataSpec
     position = dataSpec.position
+    prefetchedPrefix = null
+    prefetchedOffset = 0
 
     val total = dataSpec.uri.getQueryParameter("clen")?.toLongOrNull()
     if (total == null) {
@@ -102,7 +106,17 @@ class ChunkedDataSource(
       }
     bytesRemaining = (end - position).coerceAtLeast(0L)
     rangeBytes = minOf(chunkBytes, PlayerClient.rangeBytesFor(dataSpec.uri.toString()))
-    if (bytesRemaining > 0) openChunk()
+    if (bytesRemaining > 0) {
+      if (position == 0L) {
+        val cachedPrefix = YTPlayerUtils.consumeValidatedChunk(dataSpec.uri.toString())
+        if (cachedPrefix != null && cachedPrefix.isNotEmpty()) {
+          prefetchedPrefix = cachedPrefix
+          prefetchedOffset = 0
+          return bytesRemaining
+        }
+      }
+      openChunk()
+    }
     return bytesRemaining
   }
 
@@ -151,6 +165,25 @@ class ChunkedDataSource(
   override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
     if (passthrough) return upstream.read(buffer, offset, length)
     if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
+
+    // Serve the already-validated opening chunk from memory before opening the next HTTP range.
+    prefetchedPrefix?.let { prefix ->
+      val available = prefix.size - prefetchedOffset
+      if (available > 0) {
+        val toCopy = minOf(length.toLong(), available.toLong(), bytesRemaining).toInt()
+        System.arraycopy(prefix, prefetchedOffset, buffer, offset, toCopy)
+        prefetchedOffset += toCopy
+        position += toCopy
+        bytesRemaining -= toCopy
+        if (prefetchedOffset >= prefix.size) {
+          prefetchedPrefix = null
+          prefetchedOffset = 0
+        }
+        return toCopy
+      }
+      prefetchedPrefix = null
+      prefetchedOffset = 0
+    }
 
     // A range that ends early is re-opened for the part that didn't
     // arrive, which is also how the step to the next range happens. The
@@ -202,6 +235,8 @@ class ChunkedDataSource(
   override fun close() {
     closeChunk()
     baseSpec = null
+    prefetchedPrefix = null
+    prefetchedOffset = 0
     bytesRemaining = 0L
     chunkRemaining = 0L
   }

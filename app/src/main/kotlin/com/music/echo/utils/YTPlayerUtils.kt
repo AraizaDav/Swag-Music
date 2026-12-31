@@ -75,6 +75,9 @@ object YTPlayerUtils {
   )
 
   private val streamCache = ConcurrentHashMap<String, CachedPlayback>()
+  private val validatedChunkCache = ValidatedChunkCache()
+
+  fun consumeValidatedChunk(url: String): ByteArray? = validatedChunkCache.consume(url)
 
   @Volatile private var cachedStsValue: Int? = null
   @Volatile private var cachedStsAtMs: Long = 0L
@@ -379,10 +382,6 @@ object YTPlayerUtils {
         return@runCatching it
       }
       resolveNewPipeBackup(videoId)?.let {
-        if (playlistId == null) cachePlaybackData(cacheKey, it)
-        return@runCatching it
-      }
-      resolvePipedBackup(videoId)?.let {
         if (playlistId == null) cachePlaybackData(cacheKey, it)
         return@runCatching it
       }
@@ -774,63 +773,6 @@ object YTPlayerUtils {
     return emergencyPlaybackData(streamUrl, 128_000)
   }
 
-  private suspend fun resolvePipedBackup(videoId: String): PlaybackData? {
-    val startedAt = System.nanoTime()
-    val resolved =
-      try {
-        withTimeoutOrNull(RESOLVER_STEP_TIMEOUT_MS) {
-          val pipedUrl = "https://pipedapi.kavin.rocks/streams/$videoId"
-          val pipedClient =
-            httpClient
-              .newBuilder()
-              .connectTimeout(5, TimeUnit.SECONDS)
-              .readTimeout(5, TimeUnit.SECONDS)
-              .build()
-          val request = okhttp3.Request.Builder().url(pipedUrl).build()
-          pipedClient.newCall(request).execute().use { response ->
-            if (response.isSuccessful) {
-              val body = response.body.string()
-              val json = org.json.JSONObject(body)
-              val audioStreams = json.optJSONArray("audioStreams")
-              if (audioStreams != null && audioStreams.length() > 0) {
-                var bestUrl: String? = null
-                var bestBitrate = 0
-                for (i in 0 until audioStreams.length()) {
-                  val stream = audioStreams.optJSONObject(i) ?: continue
-                  val url = stream.optString("url").takeIf { it.isNotEmpty() } ?: continue
-                  val bitrate = stream.optInt("bitrate", 0)
-                  if (bitrate >= bestBitrate) {
-                    bestBitrate = bitrate
-                    bestUrl = url
-                  }
-                }
-                if (bestUrl != null) {
-                  return@withTimeoutOrNull bestUrl to (if (bestBitrate > 0) bestBitrate else 128_000)
-                }
-              }
-            }
-            null
-          }
-        }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        logResolutionStep(videoId, "Piped", false, startedAt, e.javaClass.simpleName)
-        return null
-      }
-    if (resolved == null) {
-      logResolutionStep(videoId, "Piped", false, startedAt, "no stream or timeout")
-      return null
-    }
-    val (streamUrl, bitrate) = resolved
-    if (!validateStatus(streamUrl, null, "Piped", videoId, "PIPED")) {
-      logResolutionStep(videoId, "Piped", false, startedAt, "validation failed")
-      return null
-    }
-    logResolutionStep(videoId, "Piped", true, startedAt, "validated")
-    return emergencyPlaybackData(streamUrl, bitrate)
-  }
-
   suspend fun playerResponseForMetadata(
     videoId: String,
     playlistId: String? = null,
@@ -999,15 +941,18 @@ object YTPlayerUtils {
 
         val stream = response.body.byteStream()
         val buffer = ByteArray(16 * 1024)
+        val captured = java.io.ByteArrayOutputStream(expectedChunkBytes.toInt())
         var totalRead = 0L
         while (totalRead < expectedChunkBytes) {
           val toRead = minOf(buffer.size.toLong(), expectedChunkBytes - totalRead).toInt()
           val read = stream.read(buffer, 0, toRead)
           if (read == -1) break
+          captured.write(buffer, 0, read)
           totalRead += read
         }
 
         if (totalRead <= 0L || (contentLength != null && totalRead < expectedChunkBytes)) {
+          validatedChunkCache.remove(url)
           if (videoId != null && clientKey != null) {
             clientMemory.recordHttpResult(videoId, clientKey, 403)
           }
@@ -1018,6 +963,7 @@ object YTPlayerUtils {
           return false
         }
 
+        validatedChunkCache.put(url, captured.toByteArray())
         Timber.tag(logTag)
           .d("Stream chunk probe accepted: code=$code read=$totalRead range=$firstRange $label")
         return true
@@ -1169,47 +1115,12 @@ object YTPlayerUtils {
       }
     }
 
-    // --- Emergency Piped API Fallback ---
-    if (!trySlowFallbacks) return null
-    Timber.tag(logTag).d("Trying Emergency Piped API Fallback")
-    try {
-      val pipedUrl = "https://pipedapi.kavin.rocks/streams/$videoId"
-      val request = okhttp3.Request.Builder().url(pipedUrl).build()
-      httpClient.newCall(request).execute().use { response ->
-        if (response.isSuccessful) {
-          val body = response.body.string()
-          val json = org.json.JSONObject(body)
-          val audioStreams = json.optJSONArray("audioStreams")
-          if (audioStreams != null && audioStreams.length() > 0) {
-            var bestUrl: String? = null
-            var bestBitrate = 0
-            for (i in 0 until audioStreams.length()) {
-              val stream = audioStreams.optJSONObject(i)
-              if (stream != null) {
-                val url = stream.optString("url").takeIf { it.isNotEmpty() }
-                val bitrate = stream.optInt("bitrate", 0)
-                if (url != null && bitrate > bestBitrate) {
-                  bestBitrate = bitrate
-                  bestUrl = url
-                }
-              }
-            }
-            if (bestUrl != null) {
-              Timber.tag(logTag).d("Stream URL obtained via Emergency Piped API")
-              return bestUrl to null
-            }
-          }
-        }
-      }
-    } catch (e: Exception) {
-      Timber.tag(logTag).e(e, "Piped API fallback failed")
-    }
-
     Timber.tag(logTag).e("Failed to get stream URL")
     return null
   }
 
   fun onStreamRefused(url: String, httpCode: Int) {
+    validatedChunkCache.remove(url)
     val entry = resolvedUrlClients.remove(url) ?: return
     val (videoId, clientKey) = entry
     clientMemory.recordHttpResult(videoId, clientKey, httpCode)
@@ -1222,6 +1133,13 @@ object YTPlayerUtils {
   fun forceRefreshForVideo(videoId: String) {
     Timber.tag(logTag).d("Force refreshing for videoId: $videoId")
     streamCache.keys.removeIf { it.startsWith("$videoId:") }
-    resolvedUrlClients.entries.removeIf { it.value.first == videoId }
+    val iterator = resolvedUrlClients.entries.iterator()
+    while (iterator.hasNext()) {
+      val entry = iterator.next()
+      if (entry.value.first == videoId) {
+        validatedChunkCache.remove(entry.key)
+        iterator.remove()
+      }
+    }
   }
 }

@@ -183,3 +183,62 @@ internal class YouTubeClientMemory(private val clockMs: () -> Long = System::cur
     refusedUntil.clear()
   }
 }
+
+/**
+ * Bounded, consume-once cache for the ~512 KB first chunk already read by stream validation so
+ * [com.music.echo.playback.ChunkedDataSource] can serve bytes `0..<chunk.size` from memory instead
+ * of downloading the opening chunk twice.
+ */
+internal class ValidatedChunkCache(
+  private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+  private val ttlMs: Long = DEFAULT_TTL_MS,
+  private val clockMs: () -> Long = System::currentTimeMillis,
+) {
+  private class Entry(val bytes: ByteArray, val expiresAtMs: Long)
+
+  private val entries = LinkedHashMap<String, Entry>(maxEntries, 0.75f, true)
+
+  @Synchronized
+  fun put(url: String, bytes: ByteArray) {
+    if (bytes.isEmpty()) return
+    evictExpired(clockMs())
+    entries[url] = Entry(bytes, clockMs() + ttlMs)
+    while (entries.size > maxEntries) {
+      val eldest = entries.entries.iterator()
+      if (eldest.hasNext()) {
+        eldest.next()
+        eldest.remove()
+      }
+    }
+  }
+
+  @Synchronized
+  fun consume(url: String): ByteArray? {
+    val now = clockMs()
+    evictExpired(now)
+    val entry = entries.remove(url) ?: return null
+    return entry.bytes.takeIf { entry.expiresAtMs > now }
+  }
+
+  @Synchronized
+  fun remove(url: String) {
+    entries.remove(url)
+  }
+
+  @Synchronized
+  fun clear() {
+    entries.clear()
+  }
+
+  private fun evictExpired(now: Long) {
+    val iterator = entries.entries.iterator()
+    while (iterator.hasNext()) {
+      if (iterator.next().value.expiresAtMs <= now) iterator.remove()
+    }
+  }
+
+  companion object {
+    const val DEFAULT_MAX_ENTRIES = 6
+    const val DEFAULT_TTL_MS = 60_000L
+  }
+}

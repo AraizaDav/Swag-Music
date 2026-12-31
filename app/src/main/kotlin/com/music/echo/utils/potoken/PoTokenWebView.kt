@@ -147,17 +147,17 @@ private constructor(
    */
   @JavascriptInterface
   fun onRunBotguardResult(botguardResponse: String) {
-    Timber.tag(TAG).d("botguardResponse: $botguardResponse")
+    Timber.tag(TAG).d("botguardResponse received (len=${botguardResponse.length})")
     makeBotguardServiceRequest(
       "https://www.youtube.com/api/jnn/v1/GenerateIT",
       "[ \"$REQUEST_KEY\", \"$botguardResponse\" ]",
     ) { responseBody ->
-      Timber.tag(TAG).d("GenerateIT response: $responseBody")
+      Timber.tag(TAG).d("GenerateIT response received (len=${responseBody.length})")
       try {
         val (integrityToken, expirationTimeInSeconds) = parseIntegrityTokenData(responseBody)
         Timber.tag(TAG)
           .d(
-            "Parsed integrityToken (${integrityToken.take(50)}...), expires in $expirationTimeInSeconds sec",
+            "Parsed integrityToken (len=${integrityToken.length}), expires in $expirationTimeInSeconds sec",
           )
 
         // leave 10 minutes of margin just to be sure
@@ -207,7 +207,7 @@ private constructor(
   suspend fun generatePoToken(identifier: String): String {
     return withContext(Dispatchers.Main) {
       suspendCancellableCoroutine { cont ->
-        Timber.tag(TAG).d("generatePoToken() called with identifier $identifier")
+        Timber.tag(TAG).d("generatePoToken() called (identifierLen=${identifier.length})")
         addPoTokenEmitter(identifier, cont)
         // NOTE: obtainPoToken is now async, so we use .then()
         webView.evaluateJavascript(
@@ -248,7 +248,7 @@ private constructor(
   @JavascriptInterface
   fun onObtainPoTokenResult(identifier: String, poTokenU8: String) {
     Timber.tag(TAG)
-      .d("Generated poToken (before decoding): identifier=$identifier poTokenU8=$poTokenU8")
+      .d("Generated poToken bytes (identifierLen=${identifier.length}, rawLen=${poTokenU8.length})")
     val poToken =
       try {
         u8ToBase64(poTokenU8)
@@ -257,7 +257,7 @@ private constructor(
         return
       }
 
-    Timber.tag(TAG).d("Generated poToken: identifier=$identifier poToken=$poToken")
+    Timber.tag(TAG).d("Generated poToken (identifierLen=${identifier.length}, tokenLen=${poToken.length})")
     popPoTokenContinuation(identifier)?.resume(poToken)
   }
 
