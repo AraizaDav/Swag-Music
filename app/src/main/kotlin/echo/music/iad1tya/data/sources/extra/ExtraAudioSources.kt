@@ -9,7 +9,8 @@ import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -38,8 +39,9 @@ object ExtraAudioSources {
 
   private val httpClient =
     OkHttpClient.Builder()
-      .connectTimeout(10, TimeUnit.SECONDS)
-      .readTimeout(20, TimeUnit.SECONDS)
+      .connectTimeout(5, TimeUnit.SECONDS)
+      .readTimeout(7, TimeUnit.SECONDS)
+      .callTimeout(8, TimeUnit.SECONDS)
       .build()
 
   private const val SAAVN_API = "https://www.jiosaavn.com/api.php"
@@ -138,7 +140,7 @@ object ExtraAudioSources {
     kotlinx.coroutines.coroutineScope {
       // Search query variants concurrently; waiting on each network round trip serially made
       // this optional source delay the normal YouTube fallback by several seconds.
-      val matchedId =
+      val pending =
         queries
           .map { (query, wantTitle, wantArtist) ->
             async {
@@ -162,9 +164,19 @@ object ExtraAudioSources {
               }.getOrNull()
             }
           }
-          .awaitAll()
-          .firstOrNull { it != null }
-          ?: return@coroutineScope null
+          .toMutableList()
+
+      var matchedId: String? = null
+      while (pending.isNotEmpty() && matchedId == null) {
+        val completed =
+          select<Pair<Deferred<String?>, String?>> {
+            pending.forEach { request -> request.onAwait { request to it } }
+          }
+        pending.remove(completed.first)
+        matchedId = completed.second
+      }
+      pending.forEach { it.cancel() }
+      matchedId ?: return@coroutineScope null
 
       // Media3 will open and validate the selected stream itself. A preliminary Range request
       // duplicated DNS/TLS and server work before playback could even begin.

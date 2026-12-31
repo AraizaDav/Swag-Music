@@ -55,6 +55,48 @@ class ResolvedStreamTest {
   }
 
   @Test
+  fun streamExpiryHonorsRealUrlExpireParamWhenPresent() {
+    val nowMs = 1_700_000_000_000L
+    val urlExpireSec = 1_700_001_800L // +30 min
+    val playback =
+      PlaybackData(
+        audioConfig = null,
+        videoDetails = null,
+        playbackTracking = null,
+        format =
+          PlayerResponse.StreamingData.Format(
+            itag = 251,
+            url = null,
+            mimeType = "audio/webm",
+            bitrate = 128_000,
+            width = null,
+            height = null,
+            contentLength = null,
+            quality = "tiny",
+            fps = null,
+            qualityLabel = null,
+            averageBitrate = null,
+            audioQuality = null,
+            approxDurationMs = null,
+            audioSampleRate = 48_000,
+            audioChannels = 2,
+            loudnessDb = null,
+            lastModified = null,
+            signatureCipher = null,
+            cipher = null,
+            audioTrack = null,
+          ),
+        streamUrl = "https://rr1---sn.googlevideo.com/videoplayback?itag=251&expire=$urlExpireSec",
+        streamExpiresInSeconds = 21600,
+        headers = null,
+      )
+
+    val stream = ResolvedStream.from(playback, nowMs)
+
+    assertEquals(urlExpireSec * 1000L - 60_000L, stream.expiresAtMs)
+  }
+
+  @Test
   fun cachedStreamRetainsHeadersAndSeekRangeAcrossRequests() {
     val stream =
       ResolvedStream(

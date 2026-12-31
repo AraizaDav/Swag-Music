@@ -3,6 +3,7 @@ package echo.music.iad1tya.ui.player
 import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -294,30 +295,38 @@ fun MiniPlayer(
         modifier = Modifier.fillMaxWidth().then(tabBarContentModifier),
       )
     }
-  } else if (miniPlayerDesign == MiniPlayerDesign.MODERN) {
-    NewMiniPlayer(
-      progressState = progressState,
-      isInlineWithNav = isInlineWithNav,
-      modifier = modifier,
-    )
   } else {
-    val legacyInlineStartPadding by
-      animateDpAsState(
-        targetValue =
-          if (isInlineWithNav) {
-            echo.music.iad1tya.constants.FloatingToolbarHorizontalPadding + MiniPlayerHeight + 8.dp
-          } else {
-            0.dp
-          },
-        animationSpec =
-          androidx.compose.animation.core.spring(
-            stiffness = 500f,
-            dampingRatio = 0.9f,
-          ),
-        label = "legacyMiniPlayerInlineStartPadding",
-      )
-    Box(modifier = modifier.fillMaxWidth().padding(start = legacyInlineStartPadding)) {
-      LegacyMiniPlayer(progressState = progressState, modifier = Modifier.align(Alignment.Center))
+    Crossfade(
+      targetState = miniPlayerDesign,
+      animationSpec = tween(durationMillis = 180),
+      label = "miniPlayerDesignTransition",
+    ) { design ->
+      if (design == MiniPlayerDesign.MODERN) {
+        NewMiniPlayer(
+          progressState = progressState,
+          isInlineWithNav = isInlineWithNav,
+          modifier = modifier,
+        )
+      } else {
+        val legacyInlineStartPadding by
+          animateDpAsState(
+            targetValue =
+              if (isInlineWithNav) {
+                echo.music.iad1tya.constants.FloatingToolbarHorizontalPadding + MiniPlayerHeight + 8.dp
+              } else {
+                0.dp
+              },
+            animationSpec =
+              androidx.compose.animation.core.spring(
+                stiffness = 500f,
+                dampingRatio = 0.9f,
+              ),
+            label = "legacyMiniPlayerInlineStartPadding",
+          )
+        Box(modifier = modifier.fillMaxWidth().padding(start = legacyInlineStartPadding)) {
+          LegacyMiniPlayer(progressState = progressState, modifier = Modifier.align(Alignment.Center))
+        }
+      }
     }
   }
 }
@@ -501,11 +510,11 @@ private fun NewMiniPlayer(
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
         .padding(start = animatedStartPadding, end = 12.dp)
         .wrapContentWidth(Alignment.CenterHorizontally)
-        .widthIn(max = if (isTabletLandscape) 480.dp else if (isNothing) 420.dp else 340.dp)
+        .widthIn(max = if (isTabletLandscape) 480.dp else 340.dp)
         .height(MiniPlayerHeight)
         .let { baseModifier ->
           if (swipeThumbnail) {
-            baseModifier.pointerInput(Unit) {
+            baseModifier.pointerInput(swipeSensitivity, playerConnection, layoutDirection) {
               detectHorizontalDragGestures(
                 onDragStart = {
                   dragStartTime = System.currentTimeMillis()
@@ -901,7 +910,7 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
       modifier
         .fillMaxWidth()
         .wrapContentWidth(Alignment.CenterHorizontally)
-        .widthIn(max = if (isTabletLandscape) 480.dp else if (isNothing) 420.dp else 340.dp)
+        .widthIn(max = if (isTabletLandscape) 480.dp else 340.dp)
         .height(MiniPlayerHeight)
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
         .clip(
@@ -930,7 +939,7 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
         )
         .let { baseModifier ->
           if (swipeThumbnail) {
-            baseModifier.pointerInput(Unit) {
+            baseModifier.pointerInput(swipeSensitivity, playerConnection, layoutDirection) {
               detectHorizontalDragGestures(
                 onDragStart = {
                   dragStartTime = System.currentTimeMillis()

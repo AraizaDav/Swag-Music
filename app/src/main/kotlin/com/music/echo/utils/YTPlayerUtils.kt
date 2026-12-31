@@ -9,10 +9,12 @@ import com.music.innertube.models.YouTubeClient
 import com.music.innertube.models.YouTubeClient.Companion.ANDROID_VR_1_43_32
 import com.music.innertube.models.YouTubeClient.Companion.ANDROID_VR_1_65_10
 import com.music.innertube.models.YouTubeClient.Companion.IOS
+import com.music.innertube.models.YouTubeClient.Companion.MWEB
 import com.music.innertube.models.YouTubeClient.Companion.IPADOS
 import com.music.innertube.models.YouTubeClient.Companion.MOBILE
 import com.music.innertube.models.YouTubeClient.Companion.TVHTML5
 import com.music.innertube.models.YouTubeClient.Companion.VISIONOS
+import com.music.innertube.models.YouTubeClient.Companion.WEB
 import com.music.innertube.models.YouTubeClient.Companion.WEB_CREATOR
 import com.music.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import com.music.innertube.models.response.PlayerResponse
@@ -21,14 +23,18 @@ import echo.music.iad1tya.utils.YTPlayerUtils.MAIN_CLIENT
 import echo.music.iad1tya.utils.YTPlayerUtils.STREAM_FALLBACK_CLIENTS
 import echo.music.iad1tya.utils.YTPlayerUtils.validateStatus
 import echo.music.iad1tya.utils.cipher.CipherDeobfuscator
+import echo.music.iad1tya.utils.cipher.PlayerJsFetcher
 import echo.music.iad1tya.utils.potoken.PoTokenGenerator
+import echo.music.iad1tya.utils.potoken.PoTokenResult
+import io.ktor.client.plugins.ResponseException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
 
@@ -52,13 +58,33 @@ object YTPlayerUtils {
   private val httpClient =
     OkHttpClient.Builder()
       .proxy(YouTube.proxy)
-      .connectTimeout(20, TimeUnit.SECONDS)
-      .readTimeout(20, TimeUnit.SECONDS)
-      .writeTimeout(20, TimeUnit.SECONDS)
+      .connectTimeout(12, TimeUnit.SECONDS)
+      .readTimeout(12, TimeUnit.SECONDS)
+      .writeTimeout(12, TimeUnit.SECONDS)
+      .callTimeout(10, TimeUnit.SECONDS)
       .retryOnConnectionFailure(true)
       .build()
 
   private val poTokenGenerator = PoTokenGenerator()
+  private val clientMemory = YouTubeClientMemory()
+  private val resolvedUrlClients = ConcurrentHashMap<String, Pair<String, String>>()
+
+  private data class CachedPlayback(
+    val data: PlaybackData,
+    val expiresAtMs: Long,
+  )
+
+  private val streamCache = ConcurrentHashMap<String, CachedPlayback>()
+
+  @Volatile private var cachedStsValue: Int? = null
+  @Volatile private var cachedStsAtMs: Long = 0L
+
+  private fun clientKey(client: YouTubeClient): String =
+    "${client.clientName}_${client.clientVersion}"
+
+  private const val RESOLVER_STEP_TIMEOUT_MS = 12_000L
+  private const val STS_CACHE_TTL_MS = 30 * 60 * 1000L
+  private const val MAX_STREAM_CACHE_ENTRIES = 200
 
   fun initialize() {
     poTokenGenerator.initialize()
@@ -177,16 +203,16 @@ object YTPlayerUtils {
    */
   private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> =
     arrayOf(
-      VISIONOS, // only client measured to serve a complete file
-      ANDROID_VR_1_65_10, // current yt-dlp/YouTube.js pin; whole-file capable
-      TVHTML5,
-      ANDROID_VR_1_43_32, // version-gated; kept as the control against 1.65.10
-      IPADOS, // ~1 MiB preview only — last resort
-      IOS, // ~1 MiB preview only — last resort
-      // The only client that answers OK for age-restricted / explicit tracks, because it is the
-      // only authenticated one left in the chain. Its formats are always behind the signature
-      // cipher, so it only works while PlayerConfigStore has a config for the live player.
+      VISIONOS,
+      ANDROID_VR_1_65_10,
+      WEB_REMIX,
+      WEB,
+      MWEB,
+      // Authenticated clients are attempted before public fallbacks when the user is signed in.
       WEB_CREATOR,
+      TVHTML5,
+      IOS,
+      IPADOS,
     )
   // TVHTML5_SIMPLY_EMBEDDED_PLAYER was here as the login-free age-restriction bypass. It is dead
   // server-side: measured on device across four consecutive cascades and again in isolated probes,
@@ -235,44 +261,187 @@ object YTPlayerUtils {
     playlistId: String? = null,
     audioQuality: AudioQuality,
     connectivityManager: ConnectivityManager,
-  ): Result<PlaybackData> = runCatching {
-    val isLoggedIn = !com.music.innertube.YouTube.cookie.isNullOrBlank()
-    val targetMaxKbps =
-      if (isLoggedIn || audioQuality.permitsHigh()) {
-        audioQuality.maxKbps.coerceAtMost(320)
-      } else {
-        audioQuality.maxKbps.coerceAtMost(160)
+  ): Result<PlaybackData> =
+    resolvePlayback(videoId, playlistId, audioQuality, connectivityManager, allowBotRetry = true)
+
+  private fun streamCacheKey(
+    videoId: String,
+    audioQuality: AudioQuality,
+    isLoggedIn: Boolean,
+  ): String = "$videoId:${audioQuality.name}:$isLoggedIn:$forceOpusEnabled"
+
+  private fun cachePlaybackData(
+    cacheKey: String,
+    data: PlaybackData,
+  ) {
+    if (streamCache.size >= MAX_STREAM_CACHE_ENTRIES) {
+      val now = System.currentTimeMillis()
+      streamCache.entries.removeIf { it.value.expiresAtMs <= now }
+      if (streamCache.size >= MAX_STREAM_CACHE_ENTRIES) streamCache.clear()
+    }
+    val expiresAtMs =
+      PlaybackResolutionPolicy.computeCacheExpiryMs(
+        url = data.streamUrl,
+        streamExpiresInSeconds = data.streamExpiresInSeconds,
+      )
+    if (expiresAtMs > System.currentTimeMillis()) {
+      streamCache[cacheKey] = CachedPlayback(data, expiresAtMs)
+    }
+  }
+
+  private fun effectiveExpiresInSeconds(url: String, defaultSeconds: Int): Int {
+    val urlExpireSec = PlaybackResolutionPolicy.extractStreamExpireEpochSeconds(url)
+    if (urlExpireSec != null) {
+      val remaining = (urlExpireSec - (System.currentTimeMillis() / 1000L)).toInt()
+      if (remaining > 0) return minOf(defaultSeconds, remaining)
+    }
+    return defaultSeconds
+  }
+
+  private suspend fun resolvePlayback(
+    videoId: String,
+    playlistId: String?,
+    audioQuality: AudioQuality,
+    connectivityManager: ConnectivityManager,
+    allowBotRetry: Boolean,
+  ): Result<PlaybackData> =
+    runCatching {
+      val isLoggedIn = !YouTube.cookie.isNullOrBlank()
+      val cacheKey = streamCacheKey(videoId, audioQuality, isLoggedIn)
+      if (playlistId == null) {
+        val startedAt = System.nanoTime()
+        val cached = streamCache[cacheKey]
+        if (cached != null) {
+          if (cached.expiresAtMs > System.currentTimeMillis()) {
+            logResolutionStep(videoId, "url-cache", true, startedAt, "cache hit")
+            return@runCatching cached.data
+          } else {
+            streamCache.remove(cacheKey, cached)
+          }
+        }
       }
 
-    var primaryError: Throwable? = null
-    val extracted =
-      try {
-        echo.music.iad1tya.utils.InnerTubeXResolver.extract(
-          videoId = videoId,
-          maxKbps = targetMaxKbps,
-          requireM4a = false,
-        )
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Throwable) {
-        primaryError = e
-        Timber.tag(TAG).w(e, "InnerTubeXResolver failed for $videoId; trying fallback clients")
-        null
+      var mainData: PlaybackData? = null
+      val mainFailure: PlaybackResolutionException? =
+        try {
+          mainData =
+            fallbackPlaybackResponse(
+              videoId = videoId,
+              playlistId = playlistId,
+              audioQuality = audioQuality,
+              connectivityManager = connectivityManager,
+              isLoggedIn = isLoggedIn,
+            )
+          if (mainData == null) PlaybackResolutionException.InvalidStream(videoId) else null
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: PlaybackResolutionException) {
+          e
+        } catch (e: Exception) {
+          Timber.tag(TAG).w("YouTube client chain failed (${e.javaClass.simpleName})")
+          PlaybackResolutionException.Transient(videoId)
+        }
+      mainData?.let {
+        if (playlistId == null) cachePlaybackData(cacheKey, it)
+        return@runCatching it
+      }
+      val failure = requireNotNull(mainFailure)
+
+      if (failure.kind == PlaybackResolutionPolicy.FailureKind.BOT_DETECTED) {
+        if (allowBotRetry) {
+          val startedAt = System.nanoTime()
+          Timber.tag(TAG).i("YouTube bot response; invalidating tokens and rotating session")
+          forceRefreshForVideo(videoId)
+          poTokenGenerator.invalidate()
+          BotDetectionMitigator.rotateSessionTokens(isLoggedIn = isLoggedIn)
+          PlayerJsFetcher.invalidateCache()
+          cachedStsValue = null
+          cachedStsAtMs = 0L
+          InnerTubeXResolver.onSessionChanged()
+          logResolutionStep(videoId, "bot-recovery", true, startedAt, "session rotated")
+          return@runCatching resolvePlayback(
+              videoId = videoId,
+              playlistId = playlistId,
+              audioQuality = audioQuality,
+              connectivityManager = connectivityManager,
+              allowBotRetry = false,
+            )
+            .getOrThrow()
+        }
+        throw failure
+      }
+      if (!PlaybackResolutionPolicy.canRunEmergencyResolvers(failure.kind)) {
+        throw failure
       }
 
-    if (extracted != null) {
+      resolveInnerTubeXBackup(videoId, audioQuality)?.let {
+        if (playlistId == null) cachePlaybackData(cacheKey, it)
+        return@runCatching it
+      }
+      resolveNewPipeBackup(videoId)?.let {
+        if (playlistId == null) cachePlaybackData(cacheKey, it)
+        return@runCatching it
+      }
+      resolvePipedBackup(videoId)?.let {
+        if (playlistId == null) cachePlaybackData(cacheKey, it)
+        return@runCatching it
+      }
+      throw failure
+    }
+
+  private suspend fun resolveInnerTubeXBackup(
+    videoId: String,
+    audioQuality: AudioQuality,
+  ): PlaybackData? {
+    val startTier = startQualityTier(audioQuality)
+    for (tier in PlaybackResolutionPolicy.qualityLadder(startTier)) {
+      val startedAt = System.nanoTime()
+      val extracted =
+        try {
+          withTimeoutOrNull(RESOLVER_STEP_TIMEOUT_MS) {
+            InnerTubeXResolver.extract(
+              videoId = videoId,
+              maxKbps = tier.maxKbps,
+              requireM4a = false,
+            )
+          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          logResolutionStep(
+            videoId,
+            "InnerTubeX/${tier.name}",
+            false,
+            startedAt,
+            e.javaClass.simpleName,
+          )
+          continue
+        }
+      if (extracted == null) {
+        logResolutionStep(videoId, "InnerTubeX/${tier.name}", false, startedAt, "no stream or timeout")
+        continue
+      }
+
+      val profileKey = "INNERTUBEX@${extracted.profileId}"
+      if (!validateStatus(extracted.url, extracted.contentLength, extracted.clientName, videoId, profileKey)) {
+        InnerTubeXResolver.onRefused(extracted.url)
+        logResolutionStep(videoId, "$profileKey/${tier.name}", false, startedAt, "validation failed")
+        continue
+      }
+      clientMemory.recordSuccess(videoId, profileKey)
+      resolvedUrlClients[extracted.url] = videoId to profileKey
       val realBitrate = extracted.bitrate ?: (extracted.kbps * 1000)
-
-      return@runCatching PlaybackData(
+      logResolutionStep(videoId, "$profileKey/${tier.name}", true, startedAt, "validated")
+      return PlaybackData(
         audioConfig =
-          com.music.innertube.models.response.PlayerResponse.PlayerConfig.AudioConfig(
+          PlayerResponse.PlayerConfig.AudioConfig(
             loudnessDb = extracted.loudnessDb,
             perceptualLoudnessDb = extracted.perceptualLoudnessDb,
           ),
         videoDetails = null,
         playbackTracking = null,
         format =
-          com.music.innertube.models.response.PlayerResponse.StreamingData.Format(
+          PlayerResponse.StreamingData.Format(
             itag = if (extracted.itag > 0) extracted.itag else 251,
             url = extracted.url,
             mimeType = extracted.mimeType,
@@ -296,18 +465,100 @@ object YTPlayerUtils {
             audioTrack = null,
           ),
         streamUrl = extracted.url,
-        streamExpiresInSeconds = 21600,
+        streamExpiresInSeconds = effectiveExpiresInSeconds(extracted.url, 21600),
         headers = extracted.headers,
       )
     }
+    return null
+  }
 
-    fallbackPlaybackResponse(
-      videoId = videoId,
-      playlistId = playlistId,
-      audioQuality = audioQuality,
-      connectivityManager = connectivityManager,
-      isLoggedIn = isLoggedIn,
-    ) ?: throw (primaryError ?: Exception("No stream found via InnerTubeXResolver or fallbacks"))
+  private fun startQualityTier(audioQuality: AudioQuality): PlaybackResolutionPolicy.QualityTier =
+    when {
+      audioQuality.maxKbps <= 64 -> PlaybackResolutionPolicy.QualityTier.LOW
+      audioQuality.maxKbps <= 160 -> PlaybackResolutionPolicy.QualityTier.HIGH
+      else -> PlaybackResolutionPolicy.QualityTier.HIGHEST
+    }
+
+  private fun emergencyPlaybackData(
+    streamUrl: String,
+    bitrate: Int,
+  ): PlaybackData =
+    PlaybackData(
+      audioConfig = null,
+      videoDetails = null,
+      playbackTracking = null,
+      format =
+        PlayerResponse.StreamingData.Format(
+          itag = 251,
+          url = streamUrl,
+          mimeType = "audio/webm",
+          bitrate = bitrate,
+          width = null,
+          height = null,
+          contentLength = null,
+          quality = "medium",
+          fps = null,
+          qualityLabel = null,
+          averageBitrate = bitrate,
+          audioQuality = "AUDIO_QUALITY_MEDIUM",
+          approxDurationMs = null,
+          audioSampleRate = 48000,
+          audioChannels = 2,
+          loudnessDb = null,
+          lastModified = null,
+          signatureCipher = null,
+          cipher = null,
+          audioTrack = null,
+        ),
+      streamUrl = streamUrl,
+      streamExpiresInSeconds = effectiveExpiresInSeconds(streamUrl, 21600),
+      headers = null,
+    )
+
+  private fun logResolutionStep(
+    videoId: String,
+    client: String,
+    resolved: Boolean,
+    startedAtNanos: Long,
+    reason: String,
+  ) {
+    val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000L
+    val line =
+      "video=$videoId client=$client result=${if (resolved) "ok" else "miss"} " +
+        "elapsedMs=$elapsedMs reason=$reason"
+    Timber.tag(TAG).i("YouTube resolve $line")
+    PlaybackLogManager.log(
+      if (resolved) PlaybackLogLevel.INFO else PlaybackLogLevel.DEBUG,
+      "YT resolve ${if (resolved) "ok" else "miss"} ($client)",
+      line,
+    )
+  }
+
+  private suspend fun resolveSignatureTimestampCached(videoId: String): Int? {
+    val now = System.currentTimeMillis()
+    val existing = cachedStsValue
+    if (existing != null && now - cachedStsAtMs < STS_CACHE_TTL_MS) {
+      return existing
+    }
+    val fromCipher = runCatching { CipherDeobfuscator.signatureTimestamp() }.getOrNull()
+    val resolved =
+      fromCipher ?: withTimeoutOrNull(8_000L) { getSignatureTimestampOrNull(videoId) }?.timestamp
+    if (resolved != null) {
+      cachedStsValue = resolved
+      cachedStsAtMs = now
+    }
+    return resolved
+  }
+
+  private fun appendPoTokenIfNeeded(
+    url: String,
+    poToken: String?,
+    client: YouTubeClient,
+  ): String {
+    if (!client.useWebPoTokens || poToken.isNullOrBlank()) return url
+    if (Regex("""[?&]pot=""").containsMatchIn(url)) return url
+    val separator = if ("?" in url) "&" else "?"
+    return "$url${separator}pot=${Uri.encode(poToken)}"
   }
 
   private suspend fun fallbackPlaybackResponse(
@@ -316,175 +567,268 @@ object YTPlayerUtils {
     audioQuality: AudioQuality,
     connectivityManager: ConnectivityManager,
     isLoggedIn: Boolean,
-  ): PlaybackData? =
+  ): PlaybackData =
     withContext(Dispatchers.IO) {
-      // VISIONOS and ANDROID_VR_1_65_10 require visitorData; without it they return LOGIN_REQUIRED
-      // and force a slow cascade through later fallback clients.
       if (YouTube.visitorData.isNullOrBlank()) {
-        YouTube.visitorData().getOrNull()?.let { YouTube.visitorData = it }
+        withTimeoutOrNull(5_000L) { YouTube.visitorData() }
+          ?.getOrNull()
+          ?.let { YouTube.visitorData = it }
       }
 
       val isPrivateTrack = playlistId == "MLPT" || playlistId?.contains("MLPT") == true
+      if (isPrivateTrack && !isLoggedIn) throw PlaybackResolutionException.LoginRequired(videoId)
       val startIndex =
         if (isPrivateTrack) PRIVATE_TRACK_STREAM_START_INDEX else NORMAL_CONTENT_STREAM_START_INDEX
+      val orderedKeys =
+        clientMemory.order(
+          videoId,
+          STREAM_FALLBACK_CLIENTS.drop(startIndex).map(::clientKey),
+        )
+      val clientsByKey = STREAM_FALLBACK_CLIENTS.associateBy(::clientKey)
+      val clients = orderedKeys.mapNotNull(clientsByKey::get)
+      val firstTier =
+        startQualityTier(
+          if (!isLoggedIn && !audioQuality.permitsHigh()) AudioQuality.MEDIUM else audioQuality,
+        )
+      var sawLoginRequired = false
+      var sawBotDetection = false
+      var sawTransientFailure = false
       var cachedSignatureTimestamp: Int? = null
       var signatureTimestampFetched = false
-      var cachedPoToken: String? = null
+      var cachedPoTokenResult: PoTokenResult? = null
       var poTokenFetched = false
 
-      for (index in startIndex until STREAM_FALLBACK_CLIENTS.size) {
-        val client = STREAM_FALLBACK_CLIENTS[index]
-        if (client.loginRequired && !isLoggedIn) continue
+      for (client in clients) {
+        val key = clientKey(client)
+        val startedAt = System.nanoTime()
+        if (client.loginRequired && !isLoggedIn) {
+          logResolutionStep(videoId, key, false, startedAt, "requires login")
+          continue
+        }
 
         val sts =
           if (client.useSignatureTimestamp) {
             if (!signatureTimestampFetched) {
               signatureTimestampFetched = true
-              cachedSignatureTimestamp = getSignatureTimestampOrNull(videoId).timestamp
+              cachedSignatureTimestamp = resolveSignatureTimestampCached(videoId)
             }
             cachedSignatureTimestamp
           } else null
 
-        val poToken =
+        val poTokenResult =
           if (client.useWebPoTokens) {
             if (!poTokenFetched) {
               poTokenFetched = true
-              cachedPoToken =
-                YouTube.visitorData?.let { visitorData ->
-                  runCatching {
-                    poTokenGenerator.getWebClientPoToken(videoId, visitorData)?.playerRequestPoToken
+              val sessionBinding =
+                if (isLoggedIn) YouTube.dataSyncId?.takeIf { it.isNotBlank() } ?: YouTube.visitorData
+                else YouTube.visitorData
+              cachedPoTokenResult =
+                sessionBinding?.let { sessionId ->
+                  withTimeoutOrNull(8_000L) {
+                    poTokenGenerator.getWebClientPoToken(videoId, sessionId)
                   }
-                    .getOrNull()
                 }
             }
-            cachedPoToken
+            cachedPoTokenResult
           } else null
 
-        val response =
-          YouTube.player(
+        val playerPoToken =
+          when {
+            poTokenResult == null -> null
+            client == WEB_REMIX -> poTokenResult.playerRequestPoToken
+            else -> poTokenResult.videoBoundPoToken
+          }
+
+        val playerResult =
+          withTimeoutOrNull(RESOLVER_STEP_TIMEOUT_MS) {
+            YouTube.player(
               videoId = videoId,
               playlistId = playlistId,
               client = client,
               signatureTimestamp = sts,
-              poToken = poToken,
+              poToken = playerPoToken,
             )
-            .getOrNull() ?: continue
+          }
+        if (playerResult == null) {
+          sawTransientFailure = true
+          logResolutionStep(videoId, key, false, startedAt, "player timeout")
+          continue
+        }
+        val response = playerResult.getOrNull()
+        if (response == null) {
+          sawTransientFailure = true
+          val err = playerResult.exceptionOrNull()
+          val httpCode = (err as? ResponseException)?.response?.status?.value
+          if (httpCode != null) {
+            clientMemory.recordHttpResult(videoId, key, httpCode)
+          }
+          val reason =
+            if (httpCode != null) "http=$httpCode" else err?.javaClass?.simpleName ?: "empty response"
+          logResolutionStep(videoId, key, false, startedAt, reason)
+          continue
+        }
 
-        if (response.playabilityStatus.status != "OK") continue
-        val format = findFormat(response, audioQuality, connectivityManager) ?: continue
-        val (streamUrl, headers) =
-          findUrlOrNull(
-            format = format,
-            videoId = videoId,
-            playerResponse = response,
-            skipNewPipe = false,
-            tryInnerTubeX = false,
-            trySlowFallbacks = false,
-          ) ?: continue
+        val status = response.playabilityStatus.status
+        val responseReason = response.playabilityStatus.reason.orEmpty()
+        if (status != "OK") {
+          val botMessage = "$status $responseReason"
+          val isBot = BotDetectionMitigator.isBotDetectionError(botMessage)
+          when (PlaybackResolutionPolicy.classifyPlayabilityFailure(status, responseReason, isBot)) {
+            PlaybackResolutionPolicy.FailureKind.BOT_DETECTED -> sawBotDetection = true
+            PlaybackResolutionPolicy.FailureKind.LOGIN_REQUIRED -> sawLoginRequired = true
+            else -> Unit
+          }
+          logResolutionStep(
+            videoId,
+            key,
+            false,
+            startedAt,
+            "status=$status reason=${responseReason.take(80)}",
+          )
+          continue
+        }
 
-        if (!validateStatus(streamUrl, format.contentLength, client.clientName)) continue
+        val triedItags = mutableSetOf<Int>()
+        for (tier in PlaybackResolutionPolicy.qualityLadder(firstTier)) {
+          val format =
+            findFormatForTier(response, tier, connectivityManager, triedItags)
+          if (format == null) {
+            logResolutionStep(videoId, "$key/${tier.name}", false, startedAt, "no format")
+            continue
+          }
+          triedItags += format.itag
+          val resolved =
+            withTimeoutOrNull(RESOLVER_STEP_TIMEOUT_MS) {
+              findUrlOrNull(
+                format = format,
+                videoId = videoId,
+                playerResponse = response,
+                skipNewPipe = false,
+                tryInnerTubeX = false,
+                trySlowFallbacks = false,
+              )
+            }
+          if (resolved == null) {
+            logResolutionStep(videoId, "$key/${tier.name}", false, startedAt, "URL unresolved")
+            continue
+          }
+          val (rawUrl, headers) = resolved
+          val streamUrl = appendPoTokenIfNeeded(rawUrl, poTokenResult?.streamingDataPoToken, client)
+          if (!validateStatus(streamUrl, format.contentLength, "$key/${tier.name}", videoId, key)) {
+            logResolutionStep(videoId, "$key/${tier.name}", false, startedAt, "validation failed")
+            continue
+          }
 
-        Timber.tag(TAG).i("Fallback stream resolved for $videoId via ${client.clientName}")
-        return@withContext PlaybackData(
-          audioConfig = response.playerConfig?.audioConfig,
-          videoDetails = response.videoDetails,
-          playbackTracking = response.playbackTracking,
-          format = format,
-          streamUrl = streamUrl,
-          streamExpiresInSeconds = response.streamingData?.expiresInSeconds ?: 21600,
-          headers = headers,
-        )
-      }
-
-      // Run slow whole-video fallbacks (NewPipe StreamInfo & Piped) at most once instead of once per
-      // failed client in STREAM_FALLBACK_CLIENTS.
-      resolveEmergencyFallbackStream(videoId)?.let { (streamUrl, bitrate) ->
-        if (validateStatus(streamUrl, null, "EmergencyFallback")) {
+          clientMemory.recordSuccess(videoId, key)
+          resolvedUrlClients[streamUrl] = videoId to key
+          logResolutionStep(videoId, "$key/${tier.name}", true, startedAt, "validated")
           return@withContext PlaybackData(
-            audioConfig = null,
-            videoDetails = null,
-            playbackTracking = null,
-            format =
-              PlayerResponse.StreamingData.Format(
-                itag = 251,
-                url = streamUrl,
-                mimeType = "audio/webm",
-                bitrate = bitrate,
-                width = null,
-                height = null,
-                contentLength = null,
-                quality = "medium",
-                fps = null,
-                qualityLabel = null,
-                averageBitrate = bitrate,
-                audioQuality = "AUDIO_QUALITY_MEDIUM",
-                approxDurationMs = null,
-                audioSampleRate = 48000,
-                audioChannels = 2,
-                loudnessDb = null,
-                lastModified = null,
-                signatureCipher = null,
-                cipher = null,
-                audioTrack = null,
-              ),
+            audioConfig = response.playerConfig?.audioConfig,
+            videoDetails = response.videoDetails,
+            playbackTracking = response.playbackTracking,
+            format = format,
             streamUrl = streamUrl,
-            streamExpiresInSeconds = 21600,
-            headers = null,
+            streamExpiresInSeconds =
+              effectiveExpiresInSeconds(streamUrl, response.streamingData?.expiresInSeconds ?: 21600),
+            headers = headers,
           )
         }
       }
-      null
-    }
 
-  private suspend fun resolveEmergencyFallbackStream(videoId: String): Pair<String, Int>? {
-    try {
-      val streamUrls = extractionMutex.withLock { YouTube.getNewPipeStreamUrls(videoId) }
-      val first = streamUrls.firstOrNull()?.second
-      if (!first.isNullOrEmpty()) {
-        Timber.tag(logTag).d("Stream URL obtained from StreamInfo emergency fallback")
-        return first to 128_000
+      when {
+        sawBotDetection -> throw PlaybackResolutionException.BotDetected(videoId)
+        sawLoginRequired -> throw PlaybackResolutionException.LoginRequired(videoId)
+        sawTransientFailure -> throw PlaybackResolutionException.Transient(videoId)
+        else -> throw PlaybackResolutionException.InvalidStream(videoId)
       }
-    } catch (e: Exception) {
-      Timber.tag(logTag).e(e, "StreamInfo emergency fallback failed")
     }
 
-    try {
-      val pipedUrl = "https://pipedapi.kavin.rocks/streams/$videoId"
-      val pipedClient =
-        httpClient
-          .newBuilder()
-          .connectTimeout(5, TimeUnit.SECONDS)
-          .readTimeout(5, TimeUnit.SECONDS)
-          .build()
-      val request = okhttp3.Request.Builder().url(pipedUrl).build()
-      pipedClient.newCall(request).execute().use { response ->
-        if (response.isSuccessful) {
-          val body = response.body.string()
-          val json = org.json.JSONObject(body)
-          val audioStreams = json.optJSONArray("audioStreams")
-          if (audioStreams != null && audioStreams.length() > 0) {
-            var bestUrl: String? = null
-            var bestBitrate = 0
-            for (i in 0 until audioStreams.length()) {
-              val stream = audioStreams.optJSONObject(i) ?: continue
-              val url = stream.optString("url").takeIf { it.isNotEmpty() } ?: continue
-              val bitrate = stream.optInt("bitrate", 0)
-              if (bitrate >= bestBitrate) {
-                bestBitrate = bitrate
-                bestUrl = url
+  private suspend fun resolveNewPipeBackup(videoId: String): PlaybackData? {
+    val startedAt = System.nanoTime()
+    val streamUrls =
+      try {
+        withTimeoutOrNull(RESOLVER_STEP_TIMEOUT_MS) {
+          extractionMutex.withLock { YouTube.getNewPipeStreamUrls(videoId) }
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        logResolutionStep(videoId, "NewPipe", false, startedAt, e.javaClass.simpleName)
+        return null
+      }
+    if (streamUrls.isNullOrEmpty()) {
+      logResolutionStep(videoId, "NewPipe", false, startedAt, "no stream or timeout")
+      return null
+    }
+    // Prefer standard audio-only itags (Opus/AAC) before falling back to first returned stream.
+    val audioItags = setOf(251, 250, 249, 140, 141, 139, 171, 774)
+    val preferred = streamUrls.firstOrNull { it.first in audioItags } ?: streamUrls.first()
+    val streamUrl = preferred.second
+    if (!validateStatus(streamUrl, null, "NewPipe", videoId, "NEWPIPE")) {
+      logResolutionStep(videoId, "NewPipe", false, startedAt, "validation failed")
+      return null
+    }
+    clientMemory.recordSuccess(videoId, "NEWPIPE")
+    resolvedUrlClients[streamUrl] = videoId to "NEWPIPE"
+    logResolutionStep(videoId, "NewPipe", true, startedAt, "itag=${preferred.first}")
+    return emergencyPlaybackData(streamUrl, 128_000)
+  }
+
+  private suspend fun resolvePipedBackup(videoId: String): PlaybackData? {
+    val startedAt = System.nanoTime()
+    val resolved =
+      try {
+        withTimeoutOrNull(RESOLVER_STEP_TIMEOUT_MS) {
+          val pipedUrl = "https://pipedapi.kavin.rocks/streams/$videoId"
+          val pipedClient =
+            httpClient
+              .newBuilder()
+              .connectTimeout(5, TimeUnit.SECONDS)
+              .readTimeout(5, TimeUnit.SECONDS)
+              .build()
+          val request = okhttp3.Request.Builder().url(pipedUrl).build()
+          pipedClient.newCall(request).execute().use { response ->
+            if (response.isSuccessful) {
+              val body = response.body.string()
+              val json = org.json.JSONObject(body)
+              val audioStreams = json.optJSONArray("audioStreams")
+              if (audioStreams != null && audioStreams.length() > 0) {
+                var bestUrl: String? = null
+                var bestBitrate = 0
+                for (i in 0 until audioStreams.length()) {
+                  val stream = audioStreams.optJSONObject(i) ?: continue
+                  val url = stream.optString("url").takeIf { it.isNotEmpty() } ?: continue
+                  val bitrate = stream.optInt("bitrate", 0)
+                  if (bitrate >= bestBitrate) {
+                    bestBitrate = bitrate
+                    bestUrl = url
+                  }
+                }
+                if (bestUrl != null) {
+                  return@withTimeoutOrNull bestUrl to (if (bestBitrate > 0) bestBitrate else 128_000)
+                }
               }
             }
-            if (bestUrl != null) {
-              Timber.tag(logTag).d("Stream URL obtained via Emergency Piped API")
-              return bestUrl to (if (bestBitrate > 0) bestBitrate else 128_000)
-            }
+            null
           }
         }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        logResolutionStep(videoId, "Piped", false, startedAt, e.javaClass.simpleName)
+        return null
       }
-    } catch (e: Exception) {
-      Timber.tag(logTag).e(e, "Piped API fallback failed")
+    if (resolved == null) {
+      logResolutionStep(videoId, "Piped", false, startedAt, "no stream or timeout")
+      return null
     }
-    return null
+    val (streamUrl, bitrate) = resolved
+    if (!validateStatus(streamUrl, null, "Piped", videoId, "PIPED")) {
+      logResolutionStep(videoId, "Piped", false, startedAt, "validation failed")
+      return null
+    }
+    logResolutionStep(videoId, "Piped", true, startedAt, "validated")
+    return emergencyPlaybackData(streamUrl, bitrate)
   }
 
   suspend fun playerResponseForMetadata(
@@ -546,126 +890,141 @@ object YTPlayerUtils {
     return mainResult
   }
 
-  private fun findFormat(
+  private fun findFormatForTier(
     playerResponse: PlayerResponse,
-    audioQuality: AudioQuality,
+    tier: PlaybackResolutionPolicy.QualityTier,
     connectivityManager: ConnectivityManager,
+    excludedItags: Set<Int> = emptySet(),
   ): PlayerResponse.StreamingData.Format? {
     Timber.tag(logTag)
       .d(
-        "Finding format with audioQuality: $audioQuality, network metered: ${connectivityManager.isActiveNetworkMetered}, forceOpus: $forceOpusEnabled",
+        "Finding format with tier=${tier.name} (maxKbps=${tier.maxKbps}), network metered: ${connectivityManager.isActiveNetworkMetered}, forceOpus: $forceOpusEnabled",
       )
 
-    var availableFormats =
+    val availableFormats =
       playerResponse.streamingData?.adaptiveFormats?.filter { it.isAudio && it.isOriginal }
         ?: emptyList()
-
-    // Explicitly force Opus/WebM if enabled and available
-    if (forceOpusEnabled) {
-      val opusFormats = availableFormats.filter { it.mimeType.contains("audio/webm") }
-      if (opusFormats.isNotEmpty()) {
-        availableFormats = opusFormats
-        Timber.tag(logTag).d("Forcing Opus: Filtered down to ${opusFormats.size} webm formats")
-      }
+    if (availableFormats.isEmpty()) {
+      Timber.tag(logTag).d("No suitable audio format found")
+      return null
     }
 
-    val format = availableFormats.maxByOrNull {
-      it.bitrate * 1 + (if (it.mimeType.startsWith("audio/webm")) 10240 else 0)
-    }
+    val selected =
+      PlaybackResolutionPolicy.selectFormatForTier(
+        candidates =
+          availableFormats.map {
+            PlaybackResolutionPolicy.FormatCandidate(
+              itag = it.itag,
+              bitrate = it.bitrate,
+              isWebm = it.mimeType.contains("audio/webm"),
+            )
+          },
+        tier = tier,
+        forceOpus = forceOpusEnabled,
+        excludedItags = excludedItags,
+      ) ?: return null
 
+    val format = availableFormats.firstOrNull { it.itag == selected.itag }
     if (format != null) {
       Timber.tag(logTag).d("Selected format: ${format.mimeType}, bitrate: ${format.bitrate}")
-    } else {
-      Timber.tag(logTag).d("No suitable audio format found")
     }
-
     return format
   }
 
   /**
-   * Checks if the stream url returns a successful status.
-   *
-   * **The probe must mirror the request ExoPlayer actually issues.** `MusicService`'s resolver ends
-   * with `.subrange(0, CHUNK_LENGTH)`, so the first media request is always `Range:
-   * bytes=0-524287`. A Range-*less* probe is a different request, and googlevideo answers it with
-   * **403 on every YouTube Music art track** (`- Topic` uploads — i.e. nearly everything this app
-   * plays) while serving the ranged GET with 206. Measured:
-   * ```
-   * videoId       client   HEAD(noRange)  HEAD(Range0-512k)  GET(Range0-512k)
-   * Rr1Cdli5nE8   IPADOS   403            206                206   "Like That"
-   * phLb_SoPBlA   IPADOS   403            206                206   "Not Like Us"
-   * dQw4w9WgXcQ   IPADOS   200            206                206   ordinary video
-   * ```
-   *
-   * Ordinary videos answer 200, which is why a Range-less probe looks fine in casual testing and
-   * fails systematically in production. Sending the Range makes a 403 here mean the stream really
-   * is forbidden, which in turn makes rejecting it safe.
-   *
-   * Rules here:
-   * - 2xx (200/206) → valid
-   * - 405 → treat as valid (HEAD method refused outright; ExoPlayer will GET)
-   * - 403/410 → invalid; move on to the next fallback client
-   * - IOException (timeout/reset) → treat as valid; ExoPlayer has its own retry and killing the
-   *   client here just cascades us down the fallback chain for no reason
-   * - other HTTP codes (4xx/5xx) → invalid
-   *
-   * **The probe must also reach past the preview window.** IOS/IPADOS/old-ANDROID_VR URLs are
-   * served only for a fixed prefix of roughly 1 MiB and 403 beyond it (see the
-   * [STREAM_FALLBACK_CLIENTS] KDoc for the measured per-video caps). A probe that only asks for
-   * `bytes=0-524287` sits entirely inside that window, so it returns 206 for a stream that is
-   * guaranteed to die around 60 seconds in — it accepts precisely the URLs we need to reject.
-   *
-   * So when the format's `contentLength` is known we probe the **last byte of the file** instead: a
-   * URL that will serve its final byte is not a truncated preview, and the check is independent of
-   * where any particular cap happens to fall. We fall back to the first-chunk probe only when
-   * `contentLength` is absent.
-   *
-   * Remaining known discrepancy: we send `Cookie` here and ExoPlayer does not.
+   * Validates that [url] actually serves playable bytes before handing it to ExoPlayer:
+   * 1. When [contentLength] exceeds [VALIDATION_CHUNK_LENGTH], issues a fast `HEAD` on the final
+   *    byte to immediately reject ~1 MiB preview-capped URLs.
+   * 2. Issues a `GET` for the first ~512 KB chunk (`Range: bytes=0-...`) and reads the stream body
+   *    to catch truncated or mid-stream 403 URLs.
+   * 3. Records terminal HTTP refusal codes (403/404/410/416) in [clientMemory] for the 10-minute
+   *    per-video client cooldown.
    */
   private fun validateStatus(
     url: String,
     contentLength: Long? = null,
     label: String = "",
+    videoId: String? = null,
+    clientKey: String? = null,
   ): Boolean {
-    Timber.tag(logTag).d("Validating stream URL status")
-    try {
-      // Last byte when we know the size, else the first chunk ExoPlayer will ask for.
-      val range =
-        if (contentLength != null && contentLength > 0) {
-          "bytes=${contentLength - 1}-${contentLength - 1}"
-        } else {
-          "bytes=0-${VALIDATION_CHUNK_LENGTH - 1}"
-        }
-      val requestBuilder = okhttp3.Request.Builder().head().url(url).addHeader("Range", range)
-      val extraHeaders =
-        echo.music.iad1tya.utils.InnerTubeXResolver.headersFor(url)
-          ?: echo.music.iad1tya.utils.PlayerClient.forStreamUrl(url).mediaHeaders()
+    Timber.tag(logTag).d("Validating stream URL status ($label)")
+    val extraHeaders =
+      echo.music.iad1tya.utils.InnerTubeXResolver.headersFor(url)
+        ?: echo.music.iad1tya.utils.PlayerClient.forStreamUrl(url).mediaHeaders()
+
+    fun applyCommonHeaders(builder: okhttp3.Request.Builder, range: String) {
+      builder.url(url).addHeader("Range", range)
       for ((k, v) in extraHeaders) {
-        requestBuilder.header(k, v)
+        builder.header(k, v)
+      }
+      YouTube.cookie?.let { cookie -> builder.addHeader("Cookie", cookie) }
+    }
+
+    try {
+      if (contentLength != null && contentLength > VALIDATION_CHUNK_LENGTH) {
+        val tailRange = "bytes=${contentLength - 1}-${contentLength - 1}"
+        val headReq = okhttp3.Request.Builder().head().apply { applyCommonHeaders(this, tailRange) }.build()
+        httpClient.newCall(headReq).execute().use { headResp ->
+          val code = headResp.code
+          if (!headResp.isSuccessful && code != 405) {
+            if (videoId != null && clientKey != null) {
+              clientMemory.recordHttpResult(videoId, clientKey, code)
+            }
+            Timber.tag(logTag)
+              .w("Stream tail probe REJECTED: code=$code range=$tailRange $label ${describeStreamUrl(url)}")
+            return false
+          }
+        }
       }
 
-      YouTube.cookie?.let { cookie -> requestBuilder.addHeader("Cookie", cookie) }
+      val expectedChunkBytes =
+        if (contentLength != null && contentLength > 0) {
+          minOf(VALIDATION_CHUNK_LENGTH, contentLength)
+        } else {
+          VALIDATION_CHUNK_LENGTH
+        }
+      val firstRange = "bytes=0-${expectedChunkBytes - 1}"
+      val getReq = okhttp3.Request.Builder().get().apply { applyCommonHeaders(this, firstRange) }.build()
 
-      val response = httpClient.newCall(requestBuilder.build()).execute()
-      response.close()
-      val code = response.code
-      val accepted = response.isSuccessful || code == 405
-      when {
-        !accepted ->
+      httpClient.newCall(getReq).execute().use { response ->
+        val code = response.code
+        if (!response.isSuccessful) {
+          if (videoId != null && clientKey != null) {
+            clientMemory.recordHttpResult(videoId, clientKey, code)
+          }
           Timber.tag(logTag)
-            .w("Stream URL REJECTED: code=$code range=$range $label ${describeStreamUrl(url)}")
-        !response.isSuccessful ->
+            .w("Stream chunk probe REJECTED: code=$code range=$firstRange $label ${describeStreamUrl(url)}")
+          return false
+        }
+
+        val stream = response.body.byteStream()
+        val buffer = ByteArray(16 * 1024)
+        var totalRead = 0L
+        while (totalRead < expectedChunkBytes) {
+          val toRead = minOf(buffer.size.toLong(), expectedChunkBytes - totalRead).toInt()
+          val read = stream.read(buffer, 0, toRead)
+          if (read == -1) break
+          totalRead += read
+        }
+
+        if (totalRead <= 0L || (contentLength != null && totalRead < expectedChunkBytes)) {
+          if (videoId != null && clientKey != null) {
+            clientMemory.recordHttpResult(videoId, clientKey, 403)
+          }
           Timber.tag(logTag)
-            .w("Stream URL accepted on non-2xx code=$code (HEAD refused) range=$range $label")
-        else ->
-          Timber.tag(logTag).d("Stream URL validation: code=$code range=$range accepted $label")
+            .w(
+              "Stream chunk probe TRUNCATED: read=$totalRead expected=$expectedChunkBytes $label ${describeStreamUrl(url)}",
+            )
+          return false
+        }
+
+        Timber.tag(logTag)
+          .d("Stream chunk probe accepted: code=$code read=$totalRead range=$firstRange $label")
+        return true
       }
-      return accepted
     } catch (e: java.io.IOException) {
-      // Network timeout / reset while HEAD-probing. The stream URL itself may still
-      // be fine — let ExoPlayer attempt GET rather than burning a fallback client.
-      Timber.tag(logTag).w(e, "Stream URL HEAD probe failed (IO); accepting optimistically")
-      return true
+      Timber.tag(logTag).w(e, "Stream chunk probe failed (IO) for $label")
+      return false
     } catch (e: Exception) {
       Timber.tag(logTag).e(e, "Stream URL validation failed with exception")
       reportException(e)
@@ -850,7 +1209,19 @@ object YTPlayerUtils {
     return null
   }
 
+  fun onStreamRefused(url: String, httpCode: Int) {
+    val entry = resolvedUrlClients.remove(url) ?: return
+    val (videoId, clientKey) = entry
+    clientMemory.recordHttpResult(videoId, clientKey, httpCode)
+    if (PlaybackResolutionPolicy.isRefusal(httpCode)) {
+      streamCache.keys.removeIf { it.startsWith("$videoId:") }
+      Timber.tag(TAG).w("Stream refused mid-playback: video=$videoId client=$clientKey code=$httpCode")
+    }
+  }
+
   fun forceRefreshForVideo(videoId: String) {
     Timber.tag(logTag).d("Force refreshing for videoId: $videoId")
+    streamCache.keys.removeIf { it.startsWith("$videoId:") }
+    resolvedUrlClients.entries.removeIf { it.value.first == videoId }
   }
 }

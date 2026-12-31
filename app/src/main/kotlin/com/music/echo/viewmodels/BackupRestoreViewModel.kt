@@ -23,6 +23,8 @@ import echo.music.iad1tya.playback.MusicService.Companion.PERSISTENT_QUEUE_FILE
 import echo.music.iad1tya.utils.reportException
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import javax.inject.Inject
 import kotlin.system.exitProcess
@@ -116,7 +118,9 @@ constructor(
                   val backupVersion =
                     java.io.RandomAccessFile(tempFile, "r").use { raf ->
                       raf.seek(60)
-                      raf.readInt()
+                      val versionBytes = ByteArray(Int.SIZE_BYTES)
+                      raf.readFully(versionBytes)
+                      ByteBuffer.wrap(versionBytes).order(ByteOrder.LITTLE_ENDIAN).int
                     }
                   val validationDb =
                     SQLiteDatabase.openDatabase(
@@ -189,12 +193,12 @@ constructor(
                     database.checkpoint()
                     Timber.tag("RESTORE").i("DB overwrite complete")
                   } catch (e: Exception) {
-                    Timber.tag("RESTORE")
-                      .e(e, "Due to new architecture this backup can't be restored")
+                    Timber.tag("RESTORE").e(e, "Failed to install validated backup database")
                     withContext(Dispatchers.Main) {
                       Toast.makeText(
                           context,
-                          "Due to new architecture, this backup can't be restored",
+                          context.getString(R.string.restore_failed) + ": " +
+                            (e.message ?: e.javaClass.simpleName),
                           Toast.LENGTH_LONG,
                         )
                         .show()
@@ -236,12 +240,13 @@ constructor(
       }
         .onFailure {
           reportException(it)
-          Timber.tag("RESTORE").e(it, "Due to new architecture this backup can't be restored")
+          Timber.tag("RESTORE").e(it, "Backup restore failed")
           withContext(Dispatchers.Main) {
             Toast.makeText(
                 context,
-                "Due to new architecture, this backup can't be restored",
-                Toast.LENGTH_SHORT,
+                context.getString(R.string.restore_failed) + ": " +
+                  (it.message ?: it.javaClass.simpleName),
+                Toast.LENGTH_LONG,
               )
               .show()
           }

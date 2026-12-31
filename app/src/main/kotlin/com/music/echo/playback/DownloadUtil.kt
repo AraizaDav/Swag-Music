@@ -306,7 +306,9 @@ constructor(
           try {
             block()
           } catch (e: java.io.IOException) {
-            if (isRefusal(e)) {
+            val responseCode = findHttpResponseCode(e)
+            if (responseCode != null) {
+              YTPlayerUtils.onStreamRefused(responseCode.first, responseCode.second)
               mediaId?.let { id -> songUrlCache.keys.removeIf { it.startsWith("${id}_") } }
             } else if (isTruncation(e)) {
               // The URL kept serving empty ranges; don't hand it to the retry again.
@@ -317,23 +319,23 @@ constructor(
       }
     }
 
+  private fun findHttpResponseCode(error: Throwable): Pair<String, Int>? {
+    var current: Throwable? = error
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    while (current != null && seen.add(current)) {
+      if (current is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+        return current.dataSpec.uri.toString() to current.responseCode
+      }
+      current = current.cause
+    }
+    return null
+  }
+
   private fun isTruncation(error: Throwable): Boolean {
     var current: Throwable? = error
     val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
     while (current != null && seen.add(current)) {
       if (current is com.music.echo.playback.ChunkedDataSource.StreamTruncatedException) return true
-      current = current.cause
-    }
-    return false
-  }
-
-  private fun isRefusal(error: Throwable): Boolean {
-    var current: Throwable? = error
-    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
-    while (current != null && seen.add(current)) {
-      if (current is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
-        return true
-      }
       current = current.cause
     }
     return false

@@ -172,11 +172,15 @@ fun OnlinePlaylistScreen(
   val database = LocalDatabase.current
   val downloadUtil = LocalDownloadUtil.current
   val haptic = LocalHapticFeedback.current
-  val playerConnection = LocalPlayerConnection.current ?: return
+  val playerConnection = LocalPlayerConnection.current
   val coroutineScope = rememberCoroutineScope()
 
-  val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
-  val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+  val isPlaying by
+    playerConnection?.isEffectivelyPlaying?.collectAsState(initial = false)
+      ?: remember { mutableStateOf(false) }
+  val mediaMetadata by
+    playerConnection?.mediaMetadata?.collectAsState(initial = null)
+      ?: remember { mutableStateOf(null) }
 
   val playlist by viewModel.playlist.collectAsState()
   val songs by viewModel.playlistSongs.collectAsState()
@@ -422,14 +426,14 @@ fun OnlinePlaylistScreen(
                       if (inSelectMode) {
                         onCheckedChange(songItem.id !in selection)
                       } else if (songItem.id == mediaMetadata?.id) {
-                        playerConnection.togglePlayPause()
+                        playerConnection?.togglePlayPause()
                       } else {
                         // What follows an episode is the next one out, so a show queues
                         // forward in time however the list is sorted. Further pages are
                         // older episodes, which do not follow on then.
                         val newestFirst = playlist.isPodcast && !oldestFirst
                         val listed = filteredSongs.map { it.second }
-                        playerConnection.playQueue(
+                        playerConnection?.playQueue(
                           YouTubePlaylistQueue(
                             playlistId = playlist.id,
                             playlistTitle = playlist.title,
@@ -517,7 +521,7 @@ fun OnlinePlaylistScreen(
                               is AlbumItem -> navController.navigate("album/${item.browseId}")
                               is ArtistItem -> navController.navigate("artist/${item.id}")
                               is SongItem ->
-                                playerConnection.playQueue(
+                                playerConnection?.playQueue(
                                   YouTubeQueue(WatchEndpoint(videoId = item.id)),
                                 )
                             }
@@ -706,13 +710,17 @@ private fun OnlinePlaylistHeader(
   val isNothing = MaterialTheme.isNothingTheme
   val nothingTokens = MaterialTheme.nothing
   val context = LocalContext.current
-  val playerConnection = LocalPlayerConnection.current ?: return
+  val playerConnection = LocalPlayerConnection.current
   val database = LocalDatabase.current
   val downloadUtil = LocalDownloadUtil.current
   val downloadSnapshot by downloadUtil.downloads.collectAsState()
   val menuState = LocalMenuState.current
-  val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
-  val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+  val isPlaying by
+    playerConnection?.isEffectivelyPlaying?.collectAsState(initial = false)
+      ?: remember { mutableStateOf(false) }
+  val mediaMetadata by
+    playerConnection?.mediaMetadata?.collectAsState(initial = null)
+      ?: remember { mutableStateOf(null) }
 
   val hasExplicitContent = remember(songs) { songs.any { it.explicit } }
 
@@ -976,7 +984,7 @@ private fun OnlinePlaylistHeader(
             if (playlist.isPodcast) {
               // The list's first episode, then forward in time like tapping an episode.
               if (listedSongs.isNotEmpty()) {
-                playerConnection.playQueue(
+                playerConnection?.playQueue(
                   YouTubePlaylistQueue(
                     playlistId = playlist.id,
                     playlistTitle = playlist.title,
@@ -994,7 +1002,7 @@ private fun OnlinePlaylistHeader(
                   playlist.thumbnail,
                 )
               }
-              playerConnection.playQueue(
+              playerConnection?.playQueue(
                 YouTubePlaylistQueue(
                   playlistId = playlist.id,
                   playlistTitle = playlist.title,
@@ -1130,7 +1138,7 @@ private fun OnlinePlaylistHeader(
                   playlist.thumbnail,
                 )
               }
-              playerConnection.playQueue(
+              playerConnection?.playQueue(
                 YouTubePlaylistQueue(
                   playlistId = playlist.id,
                   playlistTitle = playlist.title,

@@ -9,6 +9,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import echo.music.iad1tya.utils.InnerTubeXResolver
 import echo.music.iad1tya.utils.PlayerClient
+import echo.music.iad1tya.utils.YTPlayerUtils
 import java.io.IOException
 import java.io.InterruptedIOException
 
@@ -141,7 +142,9 @@ class ChunkedDataSource(
    */
   private fun report(spec: DataSpec, e: Exception) {
     if (e is HttpDataSource.InvalidResponseCodeException) {
-      InnerTubeXResolver.onRefused(spec.uri.toString())
+      val url = spec.uri.toString()
+      InnerTubeXResolver.onRefused(url)
+      YTPlayerUtils.onStreamRefused(url, e.responseCode)
     }
   }
 
@@ -172,7 +175,11 @@ class ChunkedDataSource(
     // and made playback silently skip to the next song after the first range (~1 minute).
     // Retire the client that minted this URL too, so the refreshed URL comes from another one
     // instead of stalling at the same place again.
-    baseSpec?.let { InnerTubeXResolver.onRefused(it.uri.toString()) }
+    baseSpec?.let { spec ->
+      val url = spec.uri.toString()
+      InnerTubeXResolver.onRefused(url)
+      YTPlayerUtils.onStreamRefused(url, 403)
+    }
     throw StreamTruncatedException(
       "Stream ended early: $bytesRemaining bytes missing after $MAX_EMPTY_RANGES empty ranges"
     )

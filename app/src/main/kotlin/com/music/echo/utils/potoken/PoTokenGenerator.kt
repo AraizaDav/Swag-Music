@@ -56,8 +56,27 @@ class PoTokenGenerator {
     scope.cancel()
   }
 
+  suspend fun invalidate() {
+    val toClose =
+      withTimeoutOrNull(1_000L) {
+        webPoTokenGenLock.withLock {
+          val current = webPoTokenGenerator
+          webPoTokenGenerator = null
+          webPoTokenStreamingPot = null
+          webPoTokenSessionId = null
+          current
+        }
+      }
+    if (toClose != null) {
+      withContext(Dispatchers.Main) {
+        runCatching { toClose.close() }
+          .onFailure { Timber.tag(TAG).w(it, "Failed to close PoTokenWebView during invalidation") }
+      }
+    }
+  }
+
   fun getWebClientPoToken(videoId: String, sessionId: String): PoTokenResult? {
-    Timber.tag(TAG).d("getWebClientPoToken called: videoId=$videoId, sessionId=$sessionId")
+    Timber.tag(TAG).d("getWebClientPoToken called: videoId=$videoId, sessionLen=${sessionId.length}")
     Timber.tag(TAG).d("WebView state: supported=$webViewSupported, badImpl=$webViewBadImpl")
     if (!webViewSupported || webViewBadImpl) {
       Timber.tag(TAG)
@@ -138,7 +157,7 @@ class PoTokenGenerator {
     sessionId: String,
     forceRecreate: Boolean,
   ): PoTokenResult {
-    Timber.tag(TAG).d("Web poToken requested: videoId=$videoId, sessionId=$sessionId")
+    Timber.tag(TAG).d("Web poToken requested: videoId=$videoId, sessionLen=${sessionId.length}")
 
     val (poTokenGenerator, streamingPot, hasBeenRecreated) =
       webPoTokenGenLock.withLock {
@@ -161,7 +180,7 @@ class PoTokenGenerator {
           // any other (player) tokens.
           webPoTokenStreamingPot = webPoTokenGenerator!!.generatePoToken(webPoTokenSessionId!!)
           Timber.tag(TAG)
-            .d("Streaming poToken generated for sessionId=${webPoTokenSessionId?.take(20)}...")
+            .d("Streaming poToken generated (len=${webPoTokenStreamingPot?.length ?: 0})")
         }
 
         Triple(webPoTokenGenerator!!, webPoTokenStreamingPot!!, shouldRecreate)
@@ -186,7 +205,7 @@ class PoTokenGenerator {
 
     Timber.tag(TAG)
       .d(
-        "poToken generated successfully: session=${streamingPot.take(20)}..., video=${playerPot.take(20)}...",
+        "poToken generated successfully (sessionLen=${streamingPot.length}, videoLen=${playerPot.length})",
       )
 
     /*
@@ -196,21 +215,11 @@ class PoTokenGenerator {
      *     i.e. dataSyncId when authenticated, visitor_data otherwise.
      *   - PLAYER context (`serviceIntegrityDimensions` in the /player body) -> bound to the
      *     video id, with WEB_REMIX special-cased back into the session branch.
-     *
-     * `streamingDataPoToken` is what gets appended as `pot=`, so it must be the SESSION-bound
-     * one. It was `playerPot` (video-id bound), which is the opposite. The device trace shows
-     * the mismatch directly: `playerRequestPoToken` stays identical across different videoIds
-     * within a process (session-bound) while `streamingDataPoToken` changes every call.
-     *
-     * `playerRequestPoToken` is deliberately left as `streamingPot`: MAIN_CLIENT is WEB_REMIX,
-     * which is exactly the client yt-dlp special-cases into the session branch for the PLAYER
-     * context too. Swapping the two fields would fix the URL and break the /player request.
-     * A separate video-id-bound field would be needed to serve TVHTML5/WEB_CREATOR correctly
-     * on the PLAYER side; not added until there is a measurement asking for it.
      */
     return PoTokenResult(
       playerRequestPoToken = streamingPot,
       streamingDataPoToken = streamingPot,
+      videoBoundPoToken = playerPot,
     )
   }
 }

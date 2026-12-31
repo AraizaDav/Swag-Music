@@ -5272,6 +5272,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       return
     }
 
+    run {
+      var cause: Throwable? = error.cause
+      while (cause != null) {
+        if (cause is HttpDataSource.InvalidResponseCodeException) {
+          val urlStr = cause.dataSpec.uri.toString()
+          val code = cause.responseCode
+          if (echo.music.iad1tya.utils.PlaybackResolutionPolicy.isRefusal(code)) {
+            echo.music.iad1tya.utils.InnerTubeXResolver.onRefused(urlStr)
+            YTPlayerUtils.onStreamRefused(urlStr, code)
+          }
+          break
+        }
+        cause = cause.cause
+      }
+    }
+
     if (mediaId != null) {
       performAggressiveCacheClear(mediaId)
     }
@@ -6224,6 +6240,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           .getOrElse { throwable ->
             when (throwable) {
               is PlaybackException -> throw throwable
+              is echo.music.iad1tya.utils.PlaybackResolutionException -> {
+                throw PlaybackException(
+                  throwable.message ?: getString(R.string.error_unknown),
+                  throwable,
+                  PlaybackException.ERROR_CODE_REMOTE_ERROR,
+                )
+              }
               is java.net.ConnectException,
               is java.net.UnknownHostException -> {
                 throw PlaybackException(

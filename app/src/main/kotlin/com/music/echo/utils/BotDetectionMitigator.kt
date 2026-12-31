@@ -29,12 +29,21 @@ object BotDetectionMitigator {
 
   private val BOT_ERROR_SIGNATURES =
     listOf(
-      "Sign in to confirm",
+      "sign in to confirm you're not a bot",
+      "sign in to confirm you\u2019re not a bot",
       "confirm you're not a bot",
+      "confirm you\u2019re not a bot",
       "automated queries",
-      "Error 2000",
+      "error 2000",
       "403",
-      "This content isn't available on this device",
+      "this content isn't available on this device",
+    )
+
+  private val AGE_OR_LOGIN_SIGNATURES =
+    listOf(
+      "confirm your age",
+      "age-restricted",
+      "age restricted",
     )
 
   fun notifyPlaybackFailure(isLoggedIn: Boolean, errorMessage: String? = null): Boolean {
@@ -50,21 +59,33 @@ object BotDetectionMitigator {
   }
 
   suspend fun rotateGuestSession() {
-    Timber.tag(TAG).i("Rotating guest session to bypass bot detection...")
+    rotateSessionTokens(isLoggedIn = false)
+  }
+
+  /**
+   * Refreshes session identity after YouTube flags requests as automated: clears stale guest
+   * `dataSyncId` when unauthenticated, drops and re-fetches `visitorData`, and resets failure count.
+   */
+  suspend fun rotateSessionTokens(isLoggedIn: Boolean) {
+    Timber.tag(TAG).i("Rotating YouTube session tokens (isLoggedIn=$isLoggedIn)...")
     PlaybackLogManager.log(
       PlaybackLogLevel.BOT,
-      "Rotating guest session",
-      "Bypassing bot detection by refreshing visitorData (locale preserved)",
+      "Rotating session tokens",
+      "Refreshing visitorData after bot detection (isLoggedIn=$isLoggedIn)",
     )
 
     withContext(Dispatchers.IO) {
       val currentLocale = YouTube.locale
 
-      YouTube.visitorData = null
+      if (!isLoggedIn) {
+        YouTube.clearGuestSession()
+      } else {
+        YouTube.visitorData = null
+      }
 
       YouTube.refreshVisitorData()
         .onSuccess { newData ->
-          Timber.tag(TAG).i("New visitorData obtained successfully for region ${currentLocale.gl}.")
+          Timber.tag(TAG).i("New visitorData obtained for region ${currentLocale.gl} (len=${newData.length}).")
 
           AppContextHolder.appContext.dataStore.edit { settings ->
             settings[VisitorDataKey] = newData
@@ -89,7 +110,14 @@ object BotDetectionMitigator {
   fun isBotDetectionError(message: String?): Boolean {
     if (message == null) return false
     val lower = message.lowercase()
-    return BOT_ERROR_SIGNATURES.any { lower.contains(it.lowercase()) }
+    val hasBotMarker = BOT_ERROR_SIGNATURES.any { lower.contains(it) }
+    if (!hasBotMarker) return false
+    val hasExplicitBotPrompt =
+      lower.contains("not a bot") || lower.contains("automated queries")
+    if (!hasExplicitBotPrompt && AGE_OR_LOGIN_SIGNATURES.any { lower.contains(it) }) {
+      return false
+    }
+    return true
   }
 
   fun reset() {

@@ -75,9 +75,9 @@ constructor(
    */
   private val httpClient =
     OkHttpClient.Builder()
-      .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
-      .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
-      .callTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+      .connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+      .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+      .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
       .fastFallback(true)
       .dns(
         object : okhttp3.Dns {

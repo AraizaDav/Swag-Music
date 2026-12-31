@@ -92,7 +92,9 @@
     "Playback: reduce excessive stream prebuffering so streaming uses a bounded buffer and leaves bandwidth for background downloads.",
     "Downloads and backups: treat local files as already downloaded, mark collections complete at 92% with a list of missing songs, validate SQLite backups before restore, and clear stale remote-download flags after restore.",
     "Player: increase mini-player height, add a docked capsule style, and keep classic player corner controls at a fixed square size.",
-    "App: update release version to 6.8.8 (versionCode 186)."
+    "App: update release version to 6.8.8 (versionCode 186).",
+    "YouTube Playback: add MWEB to client chain, per-video 10-minute refusal cooldowns (403/404/410/416), real stream URL expiry caching, 512 KB chunk validation, quality tier fallback (HIGHEST -> HIGH -> LOW), video-bound PO tokens, bot-detection token/session rotation, 12s-bounded InnerTubeX/NewPipe backups gated off login-required errors, per-step diagnostics, and typed PlaybackResolutionException errors.",
+    "App: update release version to 8.9.0 (versionCode 187)."
   ],
   "contributors": [
     "PurveshShinde"
