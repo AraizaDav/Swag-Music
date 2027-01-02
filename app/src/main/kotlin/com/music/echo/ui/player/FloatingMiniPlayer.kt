@@ -120,9 +120,9 @@ fun FloatingMiniPlayer(
       (600 / (1f + exp(-(-11.44748 * swipeSensitivity + 9.04945)))).roundToInt()
     }
 
-  val artSize = if (isInline) 32.dp else 44.dp
+  val artSize = if (isInline) 32.dp else 40.dp
   val artCornerRadius = if (isInline) 8.dp else 10.dp
-  val controlSize = if (isInline) 32.dp else 40.dp
+  val controlSize = if (isInline) 32.dp else 36.dp
 
   val currentItem = playerConnection.player.currentMediaItem
   val resolvedTitle =
@@ -236,6 +236,7 @@ fun FloatingMiniPlayer(
       verticalAlignment = Alignment.CenterVertically,
       modifier =
         Modifier.fillMaxWidth()
+          .height(if (isInline) 40.dp else 60.dp)
           .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
           .clickable(
             interactionSource = pressInteractionSource,
@@ -244,7 +245,7 @@ fun FloatingMiniPlayer(
           )
           .padding(
             horizontal = if (isInline) 8.dp else if (MaterialTheme.isNothingTheme) 8.dp else 12.dp,
-            vertical = if (isInline) 4.dp else if (MaterialTheme.isNothingTheme) 6.dp else 8.dp,
+            vertical = 4.dp,
           ),
     ) {
       val isNothing = MaterialTheme.isNothingTheme
@@ -274,7 +275,7 @@ fun FloatingMiniPlayer(
           error = painterResource(R.drawable.music_note),
           fallback = painterResource(R.drawable.music_note),
           contentDescription = null,
-          contentScale = ContentScale.Crop,
+          contentScale = ContentScale.Fit,
           modifier =
             Modifier.size(artSize)
               .clip(if (isNothing) CircleShape else RoundedCornerShape(artCornerRadius))

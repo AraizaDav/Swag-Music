@@ -385,9 +385,8 @@ fun AppearanceSettings(
       it != PlayerBackgroundStyle.BLUR || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     }
 
-  val availableMiniPlayerBackgroundStyles = availableBackgroundStyles.filter {
-    it != PlayerBackgroundStyle.APPLE_MUSIC && it != PlayerBackgroundStyle.GRADIENT
-  }
+  val availableMiniPlayerBackgroundStyles =
+    availableBackgroundStyles.filter { it != PlayerBackgroundStyle.APPLE_MUSIC }
 
   val (defaultChip, onDefaultChipChange) =
     rememberEnumPreference(key = ChipSortTypeKey, defaultValue = LibraryFilter.LIBRARY)

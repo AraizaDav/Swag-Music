@@ -177,6 +177,9 @@ private data class PolygonCookieShape(val sides: Int, val indent: Float) : Shape
 }
 
 @Stable
+private val MiniPlayerMaxWidth = 260.dp
+private val DockedMiniPlayerHeight = 68.dp
+
 class ProgressState(
   private val positionState: MutableLongState,
   private val durationState: MutableLongState,
@@ -220,6 +223,21 @@ fun MiniPlayer(
         defaultValue = PlayerBackgroundStyle.DEFAULT,
       )
     val pureBlackMini by rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
+    val playerConnection = LocalPlayerConnection.current
+    val localMediaMetadata = playerConnection?.mediaMetadata?.collectAsState()?.value
+    val isLanRemote =
+      playerConnection?.lanSync?.isRemoteControlling?.collectAsState()?.value == true
+    val lanRemoteMediaMetadata =
+      playerConnection?.lanSync?.remoteMediaMetadata?.collectAsState()?.value
+    val mediaMetadata =
+      if (isLanRemote) lanRemoteMediaMetadata ?: localMediaMetadata else localMediaMetadata
+    val (gradientColors, onGradientColorsChange) =
+      remember { mutableStateOf<List<Color>>(emptyList()) }
+    MiniPlayerColorExtractor(
+      mediaMetadata = mediaMetadata,
+      miniPlayerBackground = miniPlayerBackground,
+      onGradientColorsChange = onGradientColorsChange,
+    )
 
     val isSystemInDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
     val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
@@ -273,27 +291,41 @@ fun MiniPlayer(
       modifier =
         modifier
           .fillMaxWidth()
-          .height(MiniPlayerHeight)
+          .height(DockedMiniPlayerHeight)
           .padding(
             horizontal = if (isNothing) 12.dp else 16.dp,
-            vertical = if (isNothing) 0.dp else 8.dp,
+            vertical = if (isNothing) 0.dp else 4.dp,
           ),
       contentAlignment = Alignment.Center,
     ) {
-      FloatingMiniPlayer(
-        isInline = false,
-        contentColor =
-          when {
-            isNothing -> tokens.textPrimary
-            useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
-              glassConfig.textColor
-            pureBlack -> androidx.compose.ui.graphics.Color.White
-            else -> androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-          },
-        onClick = onClick,
-        progress = progressState.progress,
-        modifier = Modifier.fillMaxWidth().then(tabBarContentModifier),
-      )
+      Box(
+        modifier =
+          Modifier.widthIn(max = MiniPlayerMaxWidth)
+            .fillMaxWidth()
+            .then(tabBarContentModifier),
+      ) {
+        MiniPlayerBackgroundLayer(
+          style = miniPlayerBackground,
+          mediaMetadata = mediaMetadata,
+          gradientColors = gradientColors,
+        )
+        FloatingMiniPlayer(
+          isInline = false,
+          contentColor =
+            when {
+              miniPlayerBackground != PlayerBackgroundStyle.DEFAULT && !useGlass ->
+                androidx.compose.ui.graphics.Color.White
+              isNothing -> tokens.textPrimary
+              useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
+                glassConfig.textColor
+              pureBlack -> androidx.compose.ui.graphics.Color.White
+              else -> androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+            },
+          onClick = onClick,
+          progress = progressState.progress,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
     }
   } else {
     Crossfade(
@@ -304,7 +336,6 @@ fun MiniPlayer(
       if (design == MiniPlayerDesign.MODERN) {
         NewMiniPlayer(
           progressState = progressState,
-          isInlineWithNav = isInlineWithNav,
           modifier = modifier,
         )
       } else {
@@ -334,7 +365,6 @@ fun MiniPlayer(
 @Composable
 private fun NewMiniPlayer(
   progressState: ProgressState,
-  isInlineWithNav: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val playerConnection = LocalPlayerConnection.current ?: return
@@ -443,7 +473,7 @@ private fun NewMiniPlayer(
     onGradientColorsChange = onGradientColorsChange,
   )
 
-  val isDynamicBackground = !isNothing && miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
+  val isDynamicBackground = miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
   val backgroundColor =
     when {
       isNothing -> if (tokens.isDark) tokens.canvas else tokens.surface1
@@ -454,63 +484,44 @@ private fun NewMiniPlayer(
 
   val primaryColor =
     when {
+      isDynamicBackground && !useGlass -> androidx.compose.ui.graphics.Color.White
       isNothing -> tokens.textPrimary
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor
-      isDynamicBackground && !useGlass -> androidx.compose.ui.graphics.Color.White
       else -> androidx.compose.material3.MaterialTheme.colorScheme.onSurface
     }
   val onPrimaryColor =
     when {
+      isDynamicBackground && !useGlass -> androidx.compose.ui.graphics.Color.Black
       isNothing -> tokens.canvas
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor
-      isDynamicBackground && !useGlass -> androidx.compose.ui.graphics.Color.Black
       else -> androidx.compose.material3.MaterialTheme.colorScheme.surface
     }
   val outlineColor =
     when {
+      isDynamicBackground && !useGlass ->
+        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f)
       isNothing -> tokens.border
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor.copy(alpha = 0.5f)
-      isDynamicBackground && !useGlass ->
-        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f)
       else -> androidx.compose.material3.MaterialTheme.colorScheme.outline
     }
   val onSurfaceColor =
     when {
+      isDynamicBackground && !useGlass -> androidx.compose.ui.graphics.Color.White
       isNothing -> tokens.textPrimary
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor
-      isDynamicBackground && !useGlass -> androidx.compose.ui.graphics.Color.White
       else -> androidx.compose.material3.MaterialTheme.colorScheme.onSurface
     }
   val errorColor = if (isNothing) NothingRed else MaterialTheme.colorScheme.error
 
-  val animatedStartPadding by
-    animateDpAsState(
-      targetValue =
-        if (isInlineWithNav) {
-          echo.music.iad1tya.constants.FloatingToolbarHorizontalPadding + MiniPlayerHeight + 8.dp
-        } else {
-          12.dp
-        },
-      animationSpec =
-        androidx.compose.animation.core.spring(
-          stiffness = 500f,
-          dampingRatio = 0.9f,
-        ),
-      label = "miniPlayerInlineStartPadding",
-    )
-
   Box(
     modifier =
       modifier
-        .fillMaxWidth()
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-        .padding(start = animatedStartPadding, end = 12.dp)
-        .wrapContentWidth(Alignment.CenterHorizontally)
-        .widthIn(max = if (isTabletLandscape) 480.dp else 340.dp)
+        .fillMaxWidth()
         .height(MiniPlayerHeight)
         .let { baseModifier ->
           if (swipeThumbnail) {
@@ -572,10 +583,9 @@ private fun NewMiniPlayer(
   ) {
     Box(
       modifier =
-        Modifier.then(
-            if (isTabletLandscape) Modifier.width(480.dp).align(Alignment.Center)
-            else Modifier.fillMaxWidth(),
-          )
+        Modifier.widthIn(max = if (isTabletLandscape) 480.dp else MiniPlayerMaxWidth)
+          .fillMaxWidth()
+          .align(Alignment.Center)
           .height(MiniPlayerHeight)
           .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
           .let { m ->
@@ -592,13 +602,11 @@ private fun NewMiniPlayer(
               )
           },
     ) {
-      if (!isNothing) {
-        MiniPlayerBackgroundLayer(
-          style = miniPlayerBackground,
-          mediaMetadata = mediaMetadata,
-          gradientColors = gradientColors,
-        )
-      }
+      MiniPlayerBackgroundLayer(
+        style = miniPlayerBackground,
+        mediaMetadata = mediaMetadata,
+        gradientColors = gradientColors,
+      )
 
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -878,6 +886,13 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
   val listenTogetherManager = LocalListenTogetherManager.current
   val isListenTogetherGuest = listenTogetherManager?.let { it.isGuestPlaybackRestricted } ?: false
   val swipeThumbnail = swipeThumbnailPref && !isListenTogetherGuest
+  val (gradientColors, onGradientColorsChange) =
+    remember { mutableStateOf<List<Color>>(emptyList()) }
+  MiniPlayerColorExtractor(
+    mediaMetadata = mediaMetadata,
+    miniPlayerBackground = miniPlayerBackground,
+    onGradientColorsChange = onGradientColorsChange,
+  )
 
   val layoutDirection = LocalLayoutDirection.current
   val coroutineScope = rememberCoroutineScope()
@@ -902,8 +917,12 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
       (600 / (1f + kotlin.math.exp(-(-11.44748 * swipeSensitivity + 9.04945)))).roundToInt()
     }
 
-  val primaryColor = MaterialTheme.colorScheme.onSurface
-  val trackColor = MaterialTheme.colorScheme.surfaceVariant
+  val isDynamicBackground = miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
+  val primaryColor =
+    if (isDynamicBackground && !useGlass) Color.White else MaterialTheme.colorScheme.onSurface
+  val trackColor =
+    if (isDynamicBackground && !useGlass) Color.White.copy(alpha = 0.35f)
+    else MaterialTheme.colorScheme.surfaceVariant
 
   Box(
     modifier =
@@ -995,6 +1014,12 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
           } else baseModifier
         },
   ) {
+    MiniPlayerBackgroundLayer(
+      style = miniPlayerBackground,
+      mediaMetadata = mediaMetadata,
+      gradientColors = gradientColors,
+    )
+
     if (isCyberpunk) {
       CyberpunkMiniProgressLine(
         progress = progressState.progress,

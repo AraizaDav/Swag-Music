@@ -23,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -31,7 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,6 +112,8 @@ fun LibraryMixScreen(
   var viewType by rememberEnumPreference(AlbumViewTypeKey, LibraryViewType.GRID)
   val (sortType, onSortTypeChange) = rememberEnumPreference(MixSortTypeKey, MixSortType.CREATE_DATE)
   val (sortDescending, onSortDescendingChange) = rememberPreference(MixSortDescendingKey, true)
+  var searchQuery by rememberSaveable { mutableStateOf("") }
+  val normalizedSearchQuery = searchQuery.trim()
 
   val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
@@ -213,9 +218,23 @@ fun LibraryMixScreen(
   val sortedPlaylists = playlist.value.sortItems()
   val pinnedPlaylists = sortedPlaylists.filter { it.playlist.isPinned }
   val otherPlaylists = sortedPlaylists.filterNot { it.playlist.isPinned }
-  val allPlaylists = (pinnedPlaylists + otherPlaylists).distinctBy { it.id }
-  val sortedArtists = artist.value.sortItems()
-  val sortedAlbums = albums.value.sortItems()
+  val allPlaylists =
+    (pinnedPlaylists + otherPlaylists)
+      .distinctBy { it.id }
+      .filter {
+        normalizedSearchQuery.isBlank() ||
+          it.playlist.name.contains(normalizedSearchQuery, ignoreCase = true)
+      }
+  val sortedArtists =
+    artist.value.sortItems().filter {
+      normalizedSearchQuery.isBlank() ||
+        it.artist.name.contains(normalizedSearchQuery, ignoreCase = true)
+    }
+  val sortedAlbums =
+    albums.value.sortItems().filter {
+      normalizedSearchQuery.isBlank() ||
+        it.album.title.contains(normalizedSearchQuery, ignoreCase = true)
+    }
 
   val coroutineScope = rememberCoroutineScope()
 
@@ -291,6 +310,13 @@ fun LibraryMixScreen(
             contentType = CONTENT_TYPE_HEADER,
           ) {
             filterContent()
+          }
+
+          item(key = "library_search", contentType = CONTENT_TYPE_HEADER) {
+            LibraryMixSearchField(
+              query = searchQuery,
+              onQueryChange = { searchQuery = it },
+            )
           }
 
           item(
@@ -385,7 +411,7 @@ fun LibraryMixScreen(
             headerContent()
           }
 
-          if (allPlaylists.isEmpty()) {
+          if (allPlaylists.isEmpty() && normalizedSearchQuery.isBlank()) {
             item(
               key = "playlists_empty",
               contentType = CONTENT_TYPE_HEADER,
@@ -397,7 +423,23 @@ fun LibraryMixScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
               )
             }
-          } else {
+          }
+
+          if (
+            normalizedSearchQuery.isNotBlank() &&
+              allPlaylists.isEmpty() && sortedAlbums.isEmpty() && sortedArtists.isEmpty()
+          ) {
+            item(key = "library_search_empty", contentType = CONTENT_TYPE_HEADER) {
+              Text(
+                text = stringResource(R.string.no_results_found),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+              )
+            }
+          }
+
+          if (allPlaylists.isNotEmpty()) {
             items(
               items = allPlaylists,
               key = { "playlist_${it.id}" },
@@ -548,6 +590,17 @@ fun LibraryMixScreen(
           }
 
           item(
+            key = "library_search",
+            span = { GridItemSpan(maxLineSpan) },
+            contentType = CONTENT_TYPE_HEADER,
+          ) {
+            LibraryMixSearchField(
+              query = searchQuery,
+              onQueryChange = { searchQuery = it },
+            )
+          }
+
+          item(
             key = "auto_playlists_grid",
             span = { GridItemSpan(maxLineSpan) },
             contentType = CONTENT_TYPE_HEADER,
@@ -641,7 +694,7 @@ fun LibraryMixScreen(
             headerContent()
           }
 
-          if (allPlaylists.isEmpty()) {
+          if (allPlaylists.isEmpty() && normalizedSearchQuery.isBlank()) {
             item(
               key = "playlists_empty",
               span = { GridItemSpan(maxLineSpan) },
@@ -654,7 +707,27 @@ fun LibraryMixScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
               )
             }
-          } else {
+          }
+
+          if (
+            normalizedSearchQuery.isNotBlank() &&
+              allPlaylists.isEmpty() && sortedAlbums.isEmpty() && sortedArtists.isEmpty()
+          ) {
+            item(
+              key = "library_search_empty",
+              span = { GridItemSpan(maxLineSpan) },
+              contentType = CONTENT_TYPE_HEADER,
+            ) {
+              Text(
+                text = stringResource(R.string.no_results_found),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+              )
+            }
+          }
+
+          if (allPlaylists.isNotEmpty()) {
             items(
               items = allPlaylists,
               key = { "playlist_${it.id}" },
@@ -762,4 +835,31 @@ fun LibraryMixScreen(
         }
     }
   }
+}
+
+@Composable
+private fun LibraryMixSearchField(
+  query: String,
+  onQueryChange: (String) -> Unit,
+) {
+  OutlinedTextField(
+    value = query,
+    onValueChange = onQueryChange,
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    singleLine = true,
+    placeholder = { Text(stringResource(R.string.search_library)) },
+    leadingIcon = {
+      Icon(painter = painterResource(R.drawable.search), contentDescription = null)
+    },
+    trailingIcon = {
+      if (query.isNotEmpty()) {
+        IconButton(onClick = { onQueryChange("") }) {
+          Icon(
+            painter = painterResource(R.drawable.close),
+            contentDescription = stringResource(R.string.clear),
+          )
+        }
+      }
+    },
+  )
 }
